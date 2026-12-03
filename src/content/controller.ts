@@ -122,6 +122,7 @@ export class PageTranslator {
     private pending = new Set<Block>();
     private flushing = false;
     private scanTimer: number | null = null;
+    private scrollTimer: number | null = null;
     private stopped = false;
     private explicitPage = false;
     private lastUrl = location.href;
@@ -161,6 +162,7 @@ export class PageTranslator {
         });
         this.mutations.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'inert', 'aria-hidden', 'contenteditable', 'translate'] });
         document.addEventListener('keydown', this.keyDown, true);
+        window.addEventListener('scroll', this.onScroll, { passive: true, capture: true });
         this.navigationTimer = window.setInterval(() => {
             if (location.href !== this.lastUrl) {
                 this.lastUrl = location.href;
@@ -198,6 +200,29 @@ export class PageTranslator {
         }
         return false;
     }
+
+    private readonly onScroll = (): void => {
+        if (this.mode === 'original' || this.stopped || this.scrollTimer !== null)
+            return;
+        this.scrollTimer = window.setTimeout(() => {
+            this.scrollTimer = null;
+            if (this.mode === 'original' || this.stopped)
+                return;
+            const margin = 200;
+            const height = window.innerHeight || document.documentElement.clientHeight;
+            for (const block of this.blocks.values()) {
+                if (block.result.kind !== 'idle' || !block.element.isConnected)
+                    continue;
+                const rect = block.element.getBoundingClientRect();
+                if (rect.width === 0 && rect.height === 0)
+                    continue;
+                if (rect.bottom >= -margin && rect.top <= height + margin) {
+                    this.visible.add(block.element);
+                    this.enqueue(block);
+                }
+            }
+        }, 200);
+    };
 
     private scheduleScan(): void {
         if (this.scanTimer !== null || this.stopped)
@@ -390,7 +415,8 @@ export class PageTranslator {
         this.flushing = true;
         try {
             while (this.pending.size) {
-                const batch = Array.from(this.pending).slice(0, this.settings.batchSize);
+                const ordered = Array.from(this.pending).sort((a, b) => Number(this.visible.has(b.element)) - Number(this.visible.has(a.element)));
+                const batch = ordered.slice(0, this.settings.batchSize);
                 const epoch = this.epoch;
                 const requests = batch.map(block => ({ block, revision: block.revision }));
                 for (const block of batch) {
@@ -404,8 +430,13 @@ export class PageTranslator {
                     for (const { block, revision } of requests) {
                         const slice = translated.slice(offset, offset + block.sources.length);
                         offset += block.sources.length;
-                        if (slice.length !== block.sources.length || epoch !== this.epoch || revision !== block.revision || !block.element.isConnected || changed(block.nodes))
+                        if (slice.length !== block.sources.length || epoch !== this.epoch || revision !== block.revision || !block.element.isConnected)
                             continue;
+                        if (changed(block.nodes)) {
+                            block.result = { kind: 'idle' };
+                            this.scheduleScan();
+                            continue;
+                        }
                         if (block.kind === 'prose' || block.kind === 'diagram-label') {
                             const text = slice[0] ?? '';
                             const source = block.sources[0] ?? '';
@@ -646,6 +677,8 @@ export class PageTranslator {
         this.intersections.disconnect();
         if (this.scanTimer !== null)
             clearTimeout(this.scanTimer);
+        if (this.scrollTimer !== null)
+            clearTimeout(this.scrollTimer);
         clearInterval(this.navigationTimer);
         for (const block of this.blocks.values())
             this.discard(block);
@@ -654,5 +687,6 @@ export class PageTranslator {
         this.panel.close();
         this.themeStyles.remove();
         document.removeEventListener('keydown', this.keyDown, true);
+        window.removeEventListener('scroll', this.onScroll, true);
     }
 }

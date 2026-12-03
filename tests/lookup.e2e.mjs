@@ -12,7 +12,7 @@ let browser;
 try{
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined});
  const page=await browser.newPage({viewport:{width:720,height:650}});
- await page.setContent('<p id="word">managed applications</p><input value="secret"><pre>private code</pre>');
+ await page.setContent('<p id="word">managed applications</p><input value="secret"><div class="snippet-clipboard-content notranslate"><pre class="notranslate"><code id="code-box">figure out cache entry</code></pre></div>');
  await page.addScriptTag({path:temp+'/lookup.js'});
  await page.evaluate(settings=>{
   window.settings=settings;window.calls=0;window.saveCalls=0;window.behavior='hold';
@@ -38,6 +38,13 @@ try{
  await page.waitForFunction(()=>window.calls===1);
  await page.keyboard.press('Escape');await page.evaluate(()=>window.resolve());await page.waitForTimeout(50);
  assert.equal(await page.locator('[data-local-translate="lookup"]').count(),0);
+ // Hovering inside a gray GitHub-style .notranslate <pre><code> box also shows the lookup icon.
+ const codePoint=await page.evaluate(()=>{const text=document.querySelector('#code-box').firstChild;const range=document.createRange();range.setStart(text,0);range.setEnd(text,6);const rect=range.getBoundingClientRect();return{x:rect.left+rect.width/2,y:rect.top+rect.height/2};});
+ await page.mouse.move(codePoint.x,codePoint.y);
+ await page.keyboard.down('Control');
+ await icon.getByRole('button',{name:'查詢單字／片語',exact:true}).waitFor();
+ await page.keyboard.up('Control');
+ await page.keyboard.press('Escape');
  await page.evaluate(()=>{window.behavior='error';void window.lookup.show({term:'managed',context:'managed applications'},{left:20,top:40,bottom:60});});
  const card=page.locator('[data-local-translate="lookup"]');
  await card.getByRole('button',{name:'重新查詢',exact:true}).click();

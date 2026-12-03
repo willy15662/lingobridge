@@ -115,3 +115,10 @@ TypeScript、Build 與 95 項測試通過。新增 tests/subtitle-ui.e2e.mjs 驗
 - `npm run check` 通過：TypeScript strict、`esbuild` 打包、118 項單元與邊界測試、Manifest V3 與 215 個建置產物雜湊驗證。
 - `node tests/content.e2e.mjs` 在無頭 Chromium 通過：新增驗證 Mermaid `<svg><foreignObject>` 節點與連線標籤原地翻譯、滑鼠懸停 `title` 保留原文、識別字節點（`poteto-mode`）不誤翻及切回原文完整還原。
 - `python3 scripts/package.py` 重新打包 `local-bilingual-reading.zip`（版本 `0.4.1`，不含 `.map` 檔，通過 ZIP CRC 與 `manifest.json` 檢查）。
+
+## 0.4.2 長頁面可視優先翻譯與程式碼框懸停查詞修正
+
+- `npm run check` 通過：TypeScript strict、`esbuild` 打包、118 項單元與邊界測試、Manifest V3 與 215 個建置產物雜湊驗證。
+- `node tests/lookup.e2e.mjs` 在無頭 Chromium 通過：新增驗證 GitHub 風格 `.notranslate` `<pre><code>` 灰色程式碼框內按住 `Ctrl` 懸停顯示查詞圖標。
+- `node tests/content.e2e.mjs` 在無頭 Chromium 通過。
+- `python3 scripts/package.py` 重新打包 `local-bilingual-reading.zip`（版本 `0.4.2`，不含 `.map` 檔，通過 ZIP CRC 與 `manifest.json` 檢查）。

@@ -1,8 +1,16 @@
 import { rpc } from '../core/messages';
 import { dictionarySchema, type LookupInput, type DictionaryEntry, type VocabularyDraft } from '../core/vocabulary';
 import { sitePolicy, type PublicSettings } from '../core/settings';
-import { isExcluded, normalizedText, OWN_ATTRIBUTE, sourceNodes } from './dom';
+import { normalizedText, OWN_ATTRIBUTE, sourceNodes } from './dom';
 import { wordDetails, wordCardStyles } from '../ui/word-card';
+
+const LOOKUP_EXCLUDED = 'script,style,noscript,template,textarea,input,select,option,button,[hidden],[inert],[aria-hidden="true"],[contenteditable]:not([contenteditable="false"]),[data-local-translate]';
+function isLookupExcluded(element: Element): boolean {
+    return element.closest(LOOKUP_EXCLUDED) !== null;
+}
+function containsPoint(rect: DOMRect, x: number, y: number, pad = 3): boolean {
+    return x >= rect.left - pad && x <= rect.right + pad && y >= rect.top - pad && y <= rect.bottom + pad;
+}
 
 type Anchor = Pick<DOMRect, 'left' | 'top' | 'bottom'>;
 interface LookupServices {
@@ -19,8 +27,8 @@ export function isPhrase(text: string): boolean {
     return text.length > 0 && text.length <= 160 && text.trim().split(/\s+/).length <= 12;
 }
 export function lookupContext(element: Element, term: string): string {
-    const block = element.closest('p,li,td,th,blockquote,article') ?? element;
-    const text = block instanceof HTMLElement ? normalizedText(sourceNodes(block)) : block.textContent ?? '';
+    const block = element.closest('p,li,td,th,blockquote,pre,article') ?? element;
+    const text = (block instanceof HTMLElement ? normalizedText(sourceNodes(block)) : '') || (block.textContent ?? '').replace(/\s+/g, ' ').trim();
     const index = text.toLocaleLowerCase().indexOf(term.toLocaleLowerCase());
     return text.slice(Math.max(0, index - 500), Math.max(0, index - 500) + 1600);
 }
@@ -29,14 +37,14 @@ export function wordAtPoint(x: number, y: number): { input: LookupInput; anchor:
     if (!range || !(range.startContainer instanceof Text)) return null;
     const node = range.startContainer;
     const parent = node.parentElement;
-    if (!parent || isExcluded(parent)) return null;
+    if (!parent || isLookupExcluded(parent)) return null;
     const offset = range.startOffset;
     for (const match of node.data.matchAll(/[\p{L}\p{M}]+(?:['’\-][\p{L}\p{M}]+)*/gu)) {
         const start = match.index;
         if (offset < start || offset > start + match[0].length) continue;
         range.setStart(node, start);
         range.setEnd(node, start + match[0].length);
-        const rect = Array.from(range.getClientRects()).find(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+        const rect = Array.from(range.getClientRects()).find(r => containsPoint(r, x, y));
         if (!rect || !isPhrase(match[0])) return null;
         return { input: { term: match[0], context: lookupContext(parent, match[0]) }, anchor: rect, key: node, offset: start };
     }
@@ -121,9 +129,9 @@ export class WordLookup {
         if (!selection?.rangeCount || !isPhrase(term)) return null;
         const range = selection.getRangeAt(0);
         const parent = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
-        if (!parent || isExcluded(parent)) return null;
+        if (!parent || isLookupExcluded(parent)) return null;
         const point = this.pointer;
-        const rect = Array.from(range.getClientRects()).find(r => point.x >= r.left && point.x <= r.right && point.y >= r.top && point.y <= r.bottom);
+        const rect = Array.from(range.getClientRects()).find(r => containsPoint(r, point.x, point.y));
         return rect ? { input: { term, context: lookupContext(parent, term) }, anchor: rect, key: range.startContainer, offset: range.startOffset } : null;
     }
     private showPreview(input: LookupInput, anchor: Anchor): void {

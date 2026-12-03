@@ -8,7 +8,7 @@
 
 **第一次使用：下載 ZIP → 解壓縮 → 載入 Chrome → 填入 Gemini API Key。** 不需要安裝 Node.js，也不需要寫程式。
 
-> 安裝包版本：0.4.1。Chrome 中目前顯示的名稱是「本機雙語閱讀」，就是本專案。下載檔名保留為 `local-bilingual-reading.zip`。
+> 安裝包版本：0.4.2。Chrome 中目前顯示的名稱是「本機雙語閱讀」，就是本專案。下載檔名保留為 `local-bilingual-reading.zip`。
 
 ## 1. 下載與安裝
 
@@ -202,5 +202,10 @@ python3 scripts/package.py
 
 - **支援 Mermaid SVG 流程圖翻譯**：可翻譯網頁及 GitHub 沙盒 iframe（`viewscreen.githubusercontent.com`）中的 Mermaid 流程圖節點與連線標籤，原地替換譯文並於滑鼠懸停保留原文提示，切回原文完整還原；指令與識別字名稱（如 `poteto-mode`）維持原文。
 - **優化開發者術語翻譯口吻**：調整預設角色 Prompt，讓 `bug`、`PR`、`API`、`commit`、`prompt`、`token` 等常見技術詞採工程師日常慣用寫法，避免生硬字面譯詞（如「臭蟲」）。
+
+### 0.4.2 更新
+
+- **修復長頁面捲動時中間段落漏翻**：`flush()` 改為優先批次翻譯目前視窗內可見的段落，並加入防抖 `scroll` 補掃與節點變動時重設回 `idle`，避免快速捲動或頁面高度撐高時跳過中間段落。
+- **修復灰色程式碼框內無法懸停查詞**：將 `WordLookup` 的排除規則與整頁翻譯分離，不再阻擋 `<pre>`、`<code>` 與 `.notranslate` 程式碼框，並補齊程式碼上下文擷取與 3px 游標命中容差。
 
 </details>
