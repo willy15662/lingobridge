@@ -6,6 +6,7 @@ const LABEL_SELECTOR = 'a[href],[role="menuitem"],[role="tab"]';
 const PROSE_SELECTOR = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,td,th,dt,dd';
 export const BLOCK_SELECTOR = `p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,td,th,dt,dd,summary,div,section,article,${LABEL_SELECTOR}`;
 export const CODE_COMMENT_SELECTOR = '.pl-c, .hljs-comment, .token.comment, .cm-comment';
+export const DIAGRAM_LABEL_SELECTOR = 'svg foreignObject .nodeLabel, svg foreignObject .edgeLabel, svg foreignObject .cluster-label, svg text.messageText, svg text.actor, svg text.labelText, svg text.loopText, svg text.noteText, svg .nodeLabel, svg .edgeLabel';
 const INLINE_CODE_STYLE = 'padding: 0.1em 0.35em; border-radius: 4px; background: rgba(127, 127, 127, 0.16); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.9em;';
 const ATTACH_CLOSING = /^[.,;:!?)\]}'"’”%…、。，；：！？）】」』]/;
 const ATTACH_OPENING = /[(\[{'"‘“（【「『]$/;
@@ -35,7 +36,7 @@ export function sourceNodes(element: HTMLElement): SourceText[] {
             nodes.push({ node, original: node.data, written: null, inlineCode: node.parentElement?.closest('code,kbd,samp') !== null });
     return nodes;
 }
-export function rawTextNodes(element: HTMLElement): SourceText[] {
+export function rawTextNodes(element: Element): SourceText[] {
     const nodes: SourceText[] = [];
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
@@ -209,6 +210,26 @@ export function collectPlainCodeBlocks(root: ParentNode): HTMLElement[] {
         check(root);
     for (const node of root.querySelectorAll('pre'))
         check(node);
+    return elements;
+}
+function isIdentifierLike(text: string): boolean {
+    return /^[\w.@/-]+$/.test(text) && (/[._/@-]/.test(text) || !/[a-zA-Z]{2}/.test(text));
+}
+export function collectDiagramLabels(root: ParentNode): Element[] {
+    const elements: Element[] = [];
+    for (const node of root.querySelectorAll(DIAGRAM_LABEL_SELECTOR)) {
+        if (node.parentElement?.closest(DIAGRAM_LABEL_SELECTOR))
+            continue;
+        if (node.closest('[hidden],[inert],[aria-hidden="true"],[translate="no"],.notranslate,[data-local-translate]'))
+            continue;
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.visibility === 'hidden')
+            continue;
+        const text = normalizedText(rawTextNodes(node), false);
+        if (text.length < 2 || !/[\p{L}\p{N}]/u.test(text) || isIdentifierLike(text))
+            continue;
+        elements.push(node);
+    }
     return elements;
 }
 export function changed(nodes: SourceText[]): boolean { return nodes.some(n => !n.node.isConnected || n.node.data !== (n.written ?? n.original)); }

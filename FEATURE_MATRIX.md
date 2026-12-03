@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 原文／雙語／僅譯文 | 已實作 | 文字還原、節點保留單測、Content DOM E2E | 僅譯文模式不進行逐詞連結對齊；雙語模式保留原文連結 |
 | 語言自動偵測 | 已實作 Chrome i18n 與 Provider auto | TypeScript、Build | 依賴瀏覽器與目標翻譯服務之語言判斷 |
-| 段落擷取 | 已實作 leaf block 策略，保留行內 `<code>`/`<kbd>`/`<samp>` 與正文連結 | 文字分段單測、Content DOM E2E | 排除區塊程式碼、檔案樹清單、數學公式、隱藏與可編輯區域；安全 DOM 渲染行內程式碼標記 |
+| 段落擷取 | 已實作 leaf block 策略，保留行內 `<code>`/`<kbd>`/`<samp>`、正文連結與 Mermaid SVG 流程圖標籤 | 文字分段單測、Content DOM E2E | 排除區塊程式碼、檔案樹清單、數學公式、隱藏與可編輯區域；流程圖於 GitHub 需授權 `viewscreen.githubusercontent.com` |
 | 翻譯角色與程式碼註解 | 8 種預設角色 + 自訂角色 CRUD、Prompt 組合與快取隔離、網頁 `<pre>` 與 Markdown 註解翻譯 | `roles.test.mjs`、`backend.test.mjs`、`documents.test.mjs`、Content DOM E2E、MV3 E2E | 註解採詞法掃描避免改寫程式碼；查詞與圖片 OCR 不受角色 Prompt 影響 |
 | 反白翻譯 | 反白後按 Alt+Q，一律一般翻譯，不顯示按鈕 | Selection E2E、MV3 E2E | 可於 Chrome 快捷鍵管理頁修改 |
 | 懸停查詞／片語 | 按住 Ctrl 停留 700ms 顯示 28×28 圖標，點擊查單字／短片語；詞性、詞意、雙語例句、語境與朗讀 | MV3 E2E、Lookup E2E、結構驗證單測 | 預設關閉；需要 OpenAI／Gemini；AI 解釋，非出版詞典 |

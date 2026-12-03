@@ -125,6 +125,33 @@ try{
  assert.equal(await page.locator('#plain-code').textContent(),'// Initialize client\nconst url = "https://example.com";\nconst count = 1; // Item count');
  assert.equal(await page.locator('[data-local-translate="result"]').count(),0);
  checks.push('inline code/kbd/samp, prose /blob/ links, and code-article comment translation work across bilingual, translated, and original modes');
+ // Mermaid SVG flowchart label translation and original restoration.
+ await page.evaluate(()=>window.controller.dispose());
+ await page.setContent(`<!doctype html><html><body><main>
+  <svg width="400" height="220" class="flowchart">
+   <g class="node"><foreignObject width="140" height="32"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel" id="m-prompt">Your prompt</span></div></foreignObject></g>
+   <g class="node"><foreignObject width="140" height="32"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel" id="m-ident">poteto-mode</span></div></foreignObject></g>
+   <g class="edgeLabel"><foreignObject width="140" height="32"><div xmlns="http://www.w3.org/1999/xhtml"><span class="edgeLabel" id="m-edge">Read-only question</span></div></foreignObject></g>
+   <g class="node"><foreignObject width="140" height="32"><div xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel" id="m-bug">Bug fix</span></div></foreignObject></g>
+  </svg>
+ </main></body></html>`);
+ await page.evaluate(settings=>{
+  window.diagramCalls=[];
+  window.controller=new ContentHarness.PageTranslator(settings,async texts=>{
+   window.diagramCalls.push(...texts);
+   return texts.map(t=>t==='Your prompt'?'你的提示詞':t==='Read-only question'?'唯讀問題':t==='Bug fix'?'修復 Bug':'譯文：'+t);
+  });
+  window.controller.setMode('bilingual');
+ },publicSettings(defaults));
+ await page.waitForFunction(()=>document.querySelector('#m-prompt')?.textContent==='你的提示詞'&&document.querySelector('#m-edge')?.textContent==='唯讀問題'&&document.querySelector('#m-bug')?.textContent==='修復 Bug');
+ assert.equal(await page.locator('#m-ident').textContent(),'poteto-mode','identifier-like diagram node stays untouched');
+ assert.equal(await page.locator('#m-bug').getAttribute('title'),'Bug fix','original label preserved in title tooltip');
+ await page.evaluate(()=>window.controller.setMode('original'));
+ assert.equal(await page.locator('#m-prompt').textContent(),'Your prompt');
+ assert.equal(await page.locator('#m-edge').textContent(),'Read-only question');
+ assert.equal(await page.locator('#m-bug').textContent(),'Bug fix');
+ assert.equal(await page.locator('#m-bug').getAttribute('title'),null);
+ checks.push('Mermaid SVG flowchart labels translate in place with tooltip and restore cleanly to original');
  await mkdir('evidence',{recursive:true});await page.screenshot({path:'evidence/content-dom.png',fullPage:true});await writeFile('evidence/content-e2e.json',JSON.stringify({passed:true,transport:'simulated',checks},null,2));
  console.log(JSON.stringify({passed:true,checks},null,2));
 }finally{await browser?.close();await rm(temporary,{recursive:true,force:true});}

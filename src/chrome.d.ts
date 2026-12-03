@@ -57,6 +57,7 @@ declare namespace chrome {
         function executeScript(p: {
             target: {
                 tabId: number;
+                allFrames?: boolean;
             };
             files: string[];
         }): Promise<unknown>;
@@ -66,6 +67,7 @@ declare namespace chrome {
             js: string[];
             runAt: 'document_idle';
             persistAcrossSessions: boolean;
+            allFrames?: boolean;
         }[]): Promise<void>;
         function getRegisteredContentScripts(): Promise<{
             id: string;

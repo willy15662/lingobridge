@@ -22,17 +22,24 @@ if (!globalThis.__localTranslateContentInstalled) {
         if (!request.success)
             return;
         const action = request.data;
+        const isTop = window === window.top;
         void getController().then(async (controller) => {
             if(action.kind==='settings.updated') {
                 controller.reset(action.settings, action.restore || action.settings.mode==='original' ? 'original' : controller.getMode());
-            } else if (action.kind === 'page.selection')
+            } else if (action.kind === 'page.selection') {
+                if (!isTop && !(action.text ?? window.getSelection()?.toString() ?? '').trim())
+                    return;
                 await controller.selection(action.text);
-            else {
+            } else {
                 const settings = publicSchema.parse(await rpc({ kind: 'settings.public' }));
                 controller.reset(settings, action.kind === 'page.mode' ? action.mode : controller.getMode() === 'original' ? 'bilingual' : 'original', true);
             }
-            reply({ ok: true, data: controller.status() });
-        }).catch(() => reply({ ok: false, error: '無法翻譯此頁面，請重新載入頁面並檢查設定。' }));
-        return true;
+            if (isTop)
+                reply({ ok: true, data: controller.status() });
+        }).catch(() => {
+            if (isTop)
+                reply({ ok: false, error: '無法翻譯此頁面，請重新載入頁面並檢查設定。' });
+        });
+        return isTop;
     });
 }

@@ -41,7 +41,7 @@ async function applyMode(): Promise<void> {
     if (activeTab?.id === undefined)
         throw new Error('沒有可翻譯的分頁。');
     if(pdfTab){await chrome.tabs.create({url:workspaceForTab(activeTab)});status('已開啟 PDF 文件工作區。請讀取文件後開始翻譯。');return;}
-    currentUrl();
+    const url = currentUrl();
     const next = readSettings();
     busy = true;
     const button = element('translate');
@@ -50,13 +50,16 @@ async function applyMode(): Promise<void> {
         button.disabled = true;
     try {
         if (next.mode !== 'original') {
-            const granted = await chrome.permissions.request({ origins: [endpointOrigin(next.providers[next.provider].endpoint)] });
+            const origins = [endpointOrigin(next.providers[next.provider].endpoint)];
+            if (url.hostname === 'github.com' || url.hostname.endsWith('.github.com'))
+                origins.push('https://viewscreen.githubusercontent.com/*');
+            const granted = await chrome.permissions.request({ origins });
             if (!granted)
                 throw new Error('尚未授權翻譯服務的連線權限。');
         }
         await rpc({ kind: 'settings.save', settings: next });
         settings = next;
-        await chrome.scripting.executeScript({ target: { tabId: activeTab.id }, files: ['content/content.js'] });
+        await chrome.scripting.executeScript({ target: { tabId: activeTab.id, allFrames: true }, files: ['content/content.js'] });
         const pageResult=unwrapReply(await chrome.tabs.sendMessage(activeTab.id, { kind: 'page.mode', mode: next.mode }));
         if(next.mode!=='original'&&typeof pageResult==='object'&&pageResult!==null&&'mode' in pageResult&&pageResult.mode==='original')throw new Error('此網站已停用翻譯。請先調整網站規則。');
         status(next.mode === 'original' ? '已還原原文。' : '已開始翻譯。請在網頁上查看進度。');

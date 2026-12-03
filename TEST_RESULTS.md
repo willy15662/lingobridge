@@ -109,3 +109,9 @@ TypeScript、Build 與 95 項測試通過。新增 tests/subtitle-ui.e2e.mjs 驗
 - `node tests/content.e2e.mjs` 在無頭 Chromium 通過：驗證段落內 `<code>`、`<kbd>`、`<samp>` 與 `/blob/` 連結保留與安全 DOM `<code>` 渲染、獨立 `/blob/`/`/tree/` 連結維持排除，以及切換至 `code-article` 角色後 `<pre>` 與語法高亮註解節點在雙語／僅譯文／原文模式間完整切換與還原。
 - `node tests/e2e.mjs`、`node tests/layout.e2e.mjs`、`node tests/documents.e2e.mjs` 在真實 Chromium 通過：驗證設定頁角色 CRUD 與重載持久化、Popup 角色切換、側邊欄與文件頁角色顯示，以及既有 MV3 全流程（使用本機模擬 HTTP fixture，未呼叫外部真實 API）。
 - `python3 scripts/package.py` 重新打包 `local-bilingual-reading.zip`（版本 `0.4.0`，2,341,859 bytes，不含 `.map` 檔，通過 ZIP CRC 與 `manifest.json` 檢查）。
+
+## 0.4.1 流程圖翻譯與術語口吻調整
+
+- `npm run check` 通過：TypeScript strict、`esbuild` 打包、118 項單元與邊界測試、Manifest V3 與 215 個建置產物雜湊驗證。
+- `node tests/content.e2e.mjs` 在無頭 Chromium 通過：新增驗證 Mermaid `<svg><foreignObject>` 節點與連線標籤原地翻譯、滑鼠懸停 `title` 保留原文、識別字節點（`poteto-mode`）不誤翻及切回原文完整還原。
+- `python3 scripts/package.py` 重新打包 `local-bilingual-reading.zip`（版本 `0.4.1`，不含 `.map` 檔，通過 ZIP CRC 與 `manifest.json` 檢查）。

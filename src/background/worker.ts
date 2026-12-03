@@ -17,7 +17,7 @@ async function activePage(message: unknown) {
     if(tab&&await isPdfTab(tab)){await chrome.tabs.create({url:workspaceForTab(tab)});return {document:true};}
     if (!tab?.id || !tab.url || !/^https?:/.test(tab.url))
         throw new TranslationError('此頁不支援翻譯，請開啟一般 HTTP／HTTPS 網頁。');
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/content.js'] });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['content/content.js'] });
     return unwrapReply(await chrome.tabs.sendMessage(tab.id, message));
 }
 async function broadcastSettings(value:Settings,restore=false):Promise<void>{
@@ -34,7 +34,7 @@ function registerSites() {
         if (existing.some(e => e.id === 'local-translator'))
             await chrome.scripting.unregisterContentScripts({ ids: ['local-translator'] });
         if (matches.length)
-            await chrome.scripting.registerContentScripts([{ id: 'local-translator', matches, js: ['content/content.js'], runAt: 'document_idle', persistAcrossSessions: true }]);
+            await chrome.scripting.registerContentScripts([{ id: 'local-translator', matches, js: ['content/content.js'], runAt: 'document_idle', persistAcrossSessions: true, allFrames: true }]);
     });
     return registration;
 }
@@ -235,7 +235,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     const tabId = tab.id;
     void (async()=>{
         if(await isPdfTab(tab)){await chrome.tabs.create({url:workspaceForTab(tab)});return;}
-        await chrome.scripting.executeScript({target:{tabId},files:['content/content.js']});
+        await chrome.scripting.executeScript({target:{tabId,allFrames:true},files:['content/content.js']});
         await chrome.tabs.sendMessage(tabId,info.menuItemId==='translate-selection'?{kind:'page.selection',text:info.selectionText}:{kind:'page.mode',mode:'bilingual'});
     })().catch(()=>{});
 });

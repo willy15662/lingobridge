@@ -12,6 +12,7 @@ import {
     CODE_COMMENT_SELECTOR,
     collectBlocks,
     collectCodeCommentElements,
+    collectDiagramLabels,
     collectPlainCodeBlocks,
     compactTranslation,
     normalizedText,
@@ -73,6 +74,15 @@ type Block = {
     result: ResultState;
     output: HTMLElement | null;
     revision: number;
+} | {
+    kind: 'diagram-label';
+    element: Element;
+    nodes: SourceText[];
+    sources: string[];
+    originalTitle: string | null;
+    result: ResultState;
+    output: HTMLElement | null;
+    revision: number;
 };
 
 function commentsUnchanged(comments: readonly CodeComment[], translations: readonly string[]): boolean {
@@ -107,8 +117,8 @@ function commentSpanLinePrefix(element: HTMLElement): string {
 export class PageTranslator {
     private mode: Mode = 'original';
     private epoch = 0;
-    private blocks = new Map<HTMLElement, Block>();
-    private visible = new Set<HTMLElement>();
+    private blocks = new Map<Element, Block>();
+    private visible = new Set<Element>();
     private pending = new Set<Block>();
     private flushing = false;
     private scanTimer: number | null = null;
@@ -135,8 +145,6 @@ export class PageTranslator {
         this.images = new ImageTranslator(() => this.settings);
         this.intersections = new IntersectionObserver(entries => {
             for (const entry of entries) {
-                if (!(entry.target instanceof HTMLElement))
-                    continue;
                 if (entry.isIntersecting) {
                     this.visible.add(entry.target);
                     const block = this.blocks.get(entry.target);
@@ -197,9 +205,20 @@ export class PageTranslator {
         this.scanTimer = window.setTimeout(() => { this.scanTimer = null; this.scan(); }, 100);
     }
 
+    private restoreDiagramTitle(block: Extract<Block, { kind: 'diagram-label' }>): void {
+        if (block.element instanceof HTMLElement) {
+            if (block.originalTitle === null)
+                block.element.removeAttribute('title');
+            else
+                block.element.title = block.originalTitle;
+        }
+    }
+
     private discard(block: Block): void {
         block.revision++;
         restoreText(block.nodes);
+        if (block.kind === 'diagram-label')
+            this.restoreDiagramTitle(block);
         block.output?.remove();
         this.intersections.unobserve(block.element);
         this.visible.delete(block.element);
@@ -239,6 +258,12 @@ export class PageTranslator {
                     this.discard(block);
                     continue;
                 }
+            } else if (block.kind === 'diagram-label') {
+                const freshNodes = rawTextNodes(block.element);
+                if (this.nodesChanged(block, freshNodes)) {
+                    this.discard(block);
+                    continue;
+                }
             } else {
                 if (!this.role.translateCodeComments) {
                     this.discard(block);
@@ -260,6 +285,8 @@ export class PageTranslator {
         if (this.mode !== 'original') {
             for (const element of collectBlocks(document.body))
                 this.trackProse(element);
+            for (const element of collectDiagramLabels(document.body))
+                this.trackDiagramLabel(element);
             if (this.role.translateCodeComments) {
                 for (const element of collectCodeCommentElements(document.body))
                     this.trackCodeComment(element);
@@ -279,6 +306,21 @@ export class PageTranslator {
         const nodes = sourceNodes(element);
         const text = normalizedText(nodes, this.role.preserveInlineCode);
         const block: Block = { kind: 'prose', element, nodes, sources: text ? [text] : [], result: { kind: 'idle' }, output: null, revision: 0 };
+        this.blocks.set(element, block);
+        this.intersections.observe(element);
+        return block;
+    }
+
+    private trackDiagramLabel(element: Element): Block | null {
+        const prior = this.blocks.get(element);
+        if (prior)
+            return prior;
+        const nodes = rawTextNodes(element);
+        const text = normalizedText(nodes, false);
+        if (!text)
+            return null;
+        const originalTitle = element instanceof HTMLElement && element.hasAttribute('title') ? element.title : null;
+        const block: Block = { kind: 'diagram-label', element, nodes, sources: [text], originalTitle, result: { kind: 'idle' }, output: null, revision: 0 };
         this.blocks.set(element, block);
         this.intersections.observe(element);
         return block;
@@ -364,7 +406,7 @@ export class PageTranslator {
                         offset += block.sources.length;
                         if (slice.length !== block.sources.length || epoch !== this.epoch || revision !== block.revision || !block.element.isConnected || changed(block.nodes))
                             continue;
-                        if (block.kind === 'prose') {
+                        if (block.kind === 'prose' || block.kind === 'diagram-label') {
                             const text = slice[0] ?? '';
                             const source = block.sources[0] ?? '';
                             block.result = { kind: 'ready', texts: [text.trim() === source.trim() ? '' : text] };
@@ -496,6 +538,8 @@ export class PageTranslator {
         block.output?.remove();
         block.output = null;
         restoreText(block.nodes);
+        if (block.kind === 'diagram-label')
+            this.restoreDiagramTitle(block);
         if (block.result.kind !== 'ready')
             return;
         if (block.kind === 'prose') {
@@ -510,6 +554,15 @@ export class PageTranslator {
         }
         if (this.mode === 'original')
             return;
+        if (block.kind === 'diagram-label') {
+            const text = block.result.texts[0] ?? '';
+            if (!text)
+                return;
+            replaceText(block.nodes, text);
+            if (block.element instanceof HTMLElement)
+                block.element.title = block.sources[0] ?? '';
+            return;
+        }
         if (block.kind === 'code-comment')
             this.renderCodeComment(block, block.result.texts);
         else
