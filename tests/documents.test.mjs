@@ -54,6 +54,73 @@ test('Markdown fenced code is excluded from provider inputs and unchanged in out
  assert.deepEqual(doc.segments.map(x=>x.source),['Hello','Goodbye']);
  for(const segment of doc.segments)segment.translation='譯文';assert.ok((await doc.export('translated').text()).includes(code));
 });
+test('Markdown translates fenced code comments when translateCodeComments is enabled while leaving code intact',async()=>{
+ const md=[
+  '# Guide',
+  '',
+  '```ts',
+  '// Initialize store',
+  'const url = "https://example.com";',
+  '',
+  'const count = 1; // Item count',
+  '```',
+  '',
+  'Done.',
+ ].join('\n');
+ const doc=formats.textDocument(md,'guide.md',true,{translateCodeComments:true});
+ assert.deepEqual(doc.segments.map(s=>s.source),['# Guide','Initialize store','Item count','Done.']);
+ doc.segments[0].translation='# 指南';
+ doc.segments[1].translation='初始化儲存區';
+ doc.segments[2].translation='項目數量';
+ doc.segments[3].translation='完成。';
+
+ const translated=await doc.export('translated').text();
+ assert.equal(translated,[
+  '# 指南',
+  '',
+  '```ts',
+  '// 初始化儲存區',
+  'const url = "https://example.com";',
+  '',
+  'const count = 1; // 項目數量',
+  '```',
+  '',
+  '完成。',
+ ].join('\n'));
+
+ const bilingual=await doc.export('bilingual').text();
+ assert.equal(bilingual,[
+  '# Guide',
+  '',
+  '# 指南',
+  '',
+  '```ts',
+  '// Initialize store',
+  '// 初始化儲存區',
+  'const url = "https://example.com";',
+  '',
+  'const count = 1; // Item count — 項目數量',
+  '```',
+  '',
+  'Done.',
+  '',
+  '完成。',
+ ].join('\n'));
+
+ // Untranslated or partial fenced code comments preserve original comment text.
+ const partial=formats.textDocument(md,'partial.md',true,{translateCodeComments:true});
+ partial.segments[0].translation='# 指南';
+ partial.segments[1].translation='初始化儲存區';
+ const partialOut=await partial.export('bilingual').text();
+ assert.match(partialOut,/\/\/ Initialize store\n\/\/ 初始化儲存區/);
+ assert.match(partialOut,/const count = 1; \/\/ Item count\n```/);
+
+ const mdFile=new File([md],'readme.md',{type:'text/markdown'});
+ const loadedDefault=await formats.loadDocument(mdFile);
+ assert.deepEqual(loadedDefault.segments.map(s=>s.source),['# Guide','Done.']);
+ const loadedWithComments=await formats.loadDocument(mdFile,{translateCodeComments:true});
+ assert.deepEqual(loadedWithComments.segments.map(s=>s.source),['# Guide','Initialize store','Item count','Done.']);
+});
 test('long text chunks reconstruct exactly without splitting surrogate pairs',()=>{
  const text='a'.repeat(5999)+'😀'+'z'.repeat(8000);const parts=formats.splitLongText(text);
  assert.equal(parts.join(''),text);assert.ok(parts.every(x=>x.length<=6000));

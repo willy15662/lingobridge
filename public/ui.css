@@ -11,3 +11,21 @@
 @media(min-width:1200px){.options .sidebar{width:250px}.options .settings-main{margin-left:250px}}
 @media(prefers-color-scheme:dark){.popup{color:#dbdbdb;background:#191919;--accent:#e23c7c;--accent-dark:#d5467d;--border:#3e434b;--purple:#ccb5e9}.popup-header{border-color:#333}.popup .muted,.popup-tip,.popup .site-label{color:#a99aaf}.popup .segmented{background:#272727}.popup .segmented button.selected{background:#333}.popup label{color:#b3b3b3}.popup select,.popup .language-row select{background:#2d2e2f;color:#dbdbdb;border-color:#3e434b}.popup .site-rule-row select{background:transparent}.popup .icon-button{background:#272727;color:#b3b3b3}.popup-footer{background:#0d0d0d;border-color:#333}.popup .local-badge{background:#272727;color:#b3b3b3}.popup .status{color:#a5c6af}.popup .status.error{color:#f59aab}}
 .theme-field{margin:16px 0 20px;max-width:320px}input:disabled{opacity:.45;cursor:not-allowed}
+.role-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.role-card{border:1px solid var(--border);border-radius:12px;padding:16px;background:#fcfafc;display:flex;flex-direction:column;gap:8px;transition:border-color .15s,background .15s}
+.role-card.active{border-color:var(--accent);background:var(--pink)}
+.role-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.role-head strong{font-size:14px;color:#302a39}
+.role-kind,.role-active-tag,.role-badge{font-size:11px;padding:2px 8px;border-radius:999px;line-height:1.5}
+.role-kind{background:#f1ecf5;color:#6f5f7d}
+.role-active-tag{background:var(--accent);color:#fff;font-weight:600;margin-left:auto}
+.role-desc{font-size:12px;margin:0;line-height:1.55}
+.role-badges{display:flex;flex-wrap:wrap;gap:6px}
+.role-badge{background:#fff;border:1px solid var(--border);color:#655a70}
+.role-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:6px}
+.role-actions button{padding:6px 12px;font-size:12px}
+.role-actions .primary{box-shadow:none;border-radius:8px}
+.role-editor{margin-top:20px;padding:20px;border:1px solid var(--border);border-radius:12px;background:#faf7fc}
+.role-editor>label{margin-top:16px}
+.role-editor .toggle-list{margin-top:14px}
+@media(max-width:620px){.role-list{grid-template-columns:1fr}}

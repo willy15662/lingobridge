@@ -1,7 +1,8 @@
 import {fetchPdfFile,remotePdfURL} from './remote-pdf';
-import { rpc, translate } from '../core/messages';
+import { resolveRole } from '../core/roles';
+import { contentMessageSchema, rpc, translate } from '../core/messages';
 import { DocumentLoadError } from './errors';
-import { settingsSchema } from '../core/settings';
+import { publicSettingsSchema, type PublicSettings } from '../core/settings';
 import { loadDocument, segmentBatches, type TranslationDocument, type OutputMode } from './formats';
 function element<T extends HTMLElement>(id: string, ctor: {
     new (...args: never[]): T;
@@ -28,7 +29,12 @@ let generation = 0;
 let running = false;
 let page = 0;
 let batchSize = 8;
+let currentSettings: PublicSettings | null = null;
 const PAGE_SIZE = 30;
+function showService(settings: PublicSettings): void {
+    const role = resolveRole(settings);
+    element('service', HTMLElement).textContent = `${settings.provider} · ${role.name} · ${settings.source === 'auto' ? '自動偵測' : settings.source} → ${settings.target}`;
+}
 function updateButtons(): void {
     start.disabled = !current || running || current.segments.every(segment => segment.translation !== null);
     cancel.disabled = !running;
@@ -75,8 +81,13 @@ function openFile(file:File,token=++generation):void {
     page = 0;
     updateButtons();
     status.textContent = '正在本機讀取文件…';
-    void loadDocument(file).then(doc => {
+    void settingsLoaded.then(() => {
         if (token !== generation)
+            return null;
+        const translateCodeComments = currentSettings ? resolveRole(currentSettings).translateCodeComments : false;
+        return loadDocument(file, { translateCodeComments });
+    }).then(doc => {
+        if (!doc || token !== generation)
             return;
         current = doc;
         title.textContent = doc.title;
@@ -152,11 +163,22 @@ next.addEventListener('click', () => {
 });
 previous.addEventListener('click', () => { page = Math.max(0, page - 1); render(); });
 element('settings', HTMLButtonElement).addEventListener('click', () => { void chrome.runtime.openOptionsPage(); });
-void rpc({ kind: 'settings.public' }).then(value => {
-    const settings = settingsSchema.omit({ providers: true }).parse(value);
+const settingsLoaded = rpc({ kind: 'settings.public' }).then(value => {
+    const settings = publicSettingsSchema.parse(value);
+    currentSettings = settings;
     batchSize = settings.batchSize;
-    element('service', HTMLElement).textContent = `${settings.provider} · ${settings.source === 'auto' ? '自動偵測' : settings.source} → ${settings.target}`;
+    showService(settings);
 }).catch(() => { status.textContent = '無法讀取設定。請重新載入擴充套件後再試。'; });
+chrome.runtime?.onMessage?.addListener((message, sender) => {
+    if (sender.id !== chrome.runtime.id)
+        return;
+    const parsed = contentMessageSchema.safeParse(message);
+    if (parsed.success && parsed.data.kind === 'settings.updated') {
+        currentSettings = parsed.data.settings;
+        batchSize = parsed.data.settings.batchSize;
+        showService(parsed.data.settings);
+    }
+});
 updateButtons();
 
 const pdfUrl=element('pdf-url',HTMLInputElement);

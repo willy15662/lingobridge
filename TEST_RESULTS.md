@@ -1,26 +1,26 @@
 # 測試結果
 
-更新日期：2026-11-13。
+更新日期：2026-12-03。
 
 ## 單元與邊界測試（`npm run check`）
 
-`npm run check` 完成 TypeScript strict 檢查、七個入口的 esbuild 打包、91 項單元／邊界測試、Manifest V3 與產物資源檢查。
+`npm run check` 完成 TypeScript strict 檢查、七個入口的 esbuild 打包、118 項單元／邊界測試、Manifest V3 與產物資源檢查。
 
 | 測試檔 | 通過數 | 實際驗證內容 |
 | --- | ---: | --- |
-| backend.test.mjs | 14 | schema、網站規則、端點驗證、三 Provider fixture、回應格式、快取／重啟 engine、重試與限速、優先佇列 |
-| content.test.mjs | 8 | Unicode 分段、原文字節點還原、框架改寫保護、已移除節點、大批次上限、停止後不再發出批次、RTL、廣告容器排除 |
+| backend.test.mjs | 15 | schema、網站規則、端點驗證、三 Provider fixture、回應格式、快取／重啟 engine、角色 Prompt 組合與快取隔離、重試與限速、優先佇列 |
+| content.test.mjs | 10 | Unicode 分段、行內程式碼反引號保留、原文字節點還原、框架改寫保護、已移除節點、大批次上限、停止後不再發出批次、RTL、廣告容器排除 |
 | documents-pdf.test.mjs | 4 | 匹配版本與授權、文字行分組、安全匯出、實際 PDF.js adapter 擷取有效雙頁 PDF 與錯誤型別 |
-| documents.test.mjs | 11 | ZIP、CRC、DEFLATE、拒絕不合法壓縮檔、字幕、TXT／Markdown、URL 過濾、批次上限 |
+| documents.test.mjs | 12 | ZIP、CRC、DEFLATE、拒絕不合法壓縮檔、字幕、TXT／Markdown（含程式碼註解翻譯與還原）、URL 過濾、批次上限 |
+| image-style.test.mjs | 2 | 圖片背景取色、透明像素備援、對比字色與中英文換行量測 |
 | pdf-entry.test.mjs | 4 | 本機／遠端 PDF 路由、MIME 探測、下載安全設定（省略 Cookie／禁 Redirect）、非法網址與非 PDF 回應 |
 | reading-tools.test.mjs | 6 | 側邊欄分批、取消、輸入與結果驗證、九種樣式、遮罩鍵盤入口、訊息錯誤傳遞 |
-| subtitles.test.mjs | 7 | 舊 session 隔離、fallback 不累積請求、時間軸播放／快轉與停止、廣告影片忽略與 YouTube 網址判斷 |
+| roles.test.mjs | 5 | 角色 schema、8 個預設角色、Prompt 組合、自訂 ID 生成、多語言註解擷取與雙語／僅譯文回填 |
+| subtitles.test.mjs | 11 | 舊 session 隔離、fallback 不累積請求、時間軸播放／快轉與停止、首批預讀與廣告影片忽略 |
 | caption-timeline.test.mjs | 6 | JSON3、時間窗上限、同源 URL／影片 ID、下載與錯誤邊界 |
-| ui.test.mjs | 10 | 匯出移除 Key、同 origin 匯入保留 Key、跨 origin 清 Key、非法設定、端點與協定驗證、網站規則更新 |
-| worker.test.mjs | 13 | storage 存取層級、來源驗證、秘密隔離、非法訊息、API 網域權限、公開設定廣播、Alt+S 開啟、YouTube 字幕 metadata 邊界、PDF 導流 |
-
+| ui.test.mjs | 11 | 匯出移除 Key、同 origin 匯入保留 Key、跨 origin 清 Key、角色設定匯出／匯入驗證、端點與協定驗證、網站規則更新 |
+| worker.test.mjs | 14 | storage 存取層級、來源驗證、秘密隔離、非法訊息、API 網域權限、公開設定廣播、角色與查詞 Prompt 隔離、Alt+S 開啟、YouTube 字幕 metadata 邊界、PDF 導流 |
 | vocabulary.test.mjs | 4 | 查詞回應格式、並行收藏去重、重新建立 store 保留進度、複習排程、清除邊界、無效結果不進快取 |
-
 | images.test.mjs | 4 | 圖片設定遷移、payload／座標邊界、兩種 vision 請求、來源授權／MIME／大小、結構快取與 Token 統計 |
 
 Provider 測試使用模擬 HTTP 回應，worker 測試使用 Chrome API 邊界模擬。測試過程不使用任何真實服務金鑰，亦不向外發送網路請求。
@@ -102,3 +102,10 @@ TypeScript、Build 與 95 項測試通過。新增 tests/subtitle-ui.e2e.mjs 驗
 - `node tests/subtitle-ui.e2e.mjs` 與真實 YouTube 英文自動字幕（ASR Roll-up）影片瀏覽器端對端驗證通過。
 - `npm run check` 通過：97 項測試、TypeScript、Build、215 個產物檢查。
 - 字幕 UI E2E 新增 28px 原生字幕回歸檢查，但 Chromium 在此環境仍因 Operation not permitted 無法啟動。真實 YouTube 及線上模型延遲尚待驗證。
+
+## 0.4.0 翻譯角色、行內程式碼保留與程式碼註解翻譯
+
+- `npm run check` 通過：TypeScript strict、`esbuild` 打包、118 項單元與邊界測試（14 組測試檔全數通過）、Manifest V3 與 215 個建置產物雜湊驗證。
+- `node tests/content.e2e.mjs` 在無頭 Chromium 通過：驗證段落內 `<code>`、`<kbd>`、`<samp>` 與 `/blob/` 連結保留與安全 DOM `<code>` 渲染、獨立 `/blob/`/`/tree/` 連結維持排除，以及切換至 `code-article` 角色後 `<pre>` 與語法高亮註解節點在雙語／僅譯文／原文模式間完整切換與還原。
+- `node tests/e2e.mjs`、`node tests/layout.e2e.mjs`、`node tests/documents.e2e.mjs` 在真實 Chromium 通過：驗證設定頁角色 CRUD 與重載持久化、Popup 角色切換、側邊欄與文件頁角色顯示，以及既有 MV3 全流程（使用本機模擬 HTTP fixture，未呼叫外部真實 API）。
+- `python3 scripts/package.py` 重新打包 `local-bilingual-reading.zip`（版本 `0.4.0`，2,341,859 bytes，不含 `.map` 檔，通過 ZIP CRC 與 `manifest.json` 檢查）。

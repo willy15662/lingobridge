@@ -70,3 +70,12 @@ test('imported endpoint cannot inherit the previous origin API key',()=>{
  const imported=structuredClone(settings);imported.providers.openai.endpoint='https://different.example/v1/chat/completions';
  const result=importedSettings(imported,settings);assert.equal(result.providers.openai.apiKey,'');assert.equal(settings.providers.openai.apiKey,'private-key');
 });
+test('settings export and import preserve activeRole and customRoles while rejecting invalid roles',()=>{
+ const custom={id:'custom-dev',name:'Dev Docs',description:'SDK guides',prompt:'Keep symbols verbatim.',translateCodeComments:true,preserveInlineCode:true,builtIn:false};
+ const source={...structuredClone(defaults),activeRole:'custom-dev',customRoles:[custom]};
+ const exported=exportedSettings(source);
+ assert.equal(exported.activeRole,'custom-dev');assert.deepEqual(exported.customRoles,[custom]);
+ const imported=importedSettings(exported,defaults);
+ assert.equal(imported.activeRole,'custom-dev');assert.deepEqual(imported.customRoles,[custom]);
+ assert.throws(()=>importedSettings({...exported,customRoles:[{...custom,prompt:''}]},defaults));
+});

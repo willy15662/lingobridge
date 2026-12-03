@@ -2,7 +2,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';import {b
 const {outputFiles}=await build({entryPoints:['src/background/worker.ts'],bundle:true,write:false,format:'iife',platform:'browser'});
 let listener;let access;let commandListener;const broadcasts=[];const panels=[];const stored={};const events={addListener(){}};
 const chrome={runtime:{id:'test-extension',getURL:p=>'chrome-extension://test-extension/'+p,onMessage:{addListener(fn){listener=fn;}},onInstalled:events},storage:{local:{async setAccessLevel(v){access=v.accessLevel;},async get(keys){const names=keys===null?Object.keys(stored):typeof keys==='string'?[keys]:keys;return Object.fromEntries(names.map(k=>[k,stored[k]]));},async set(v){Object.assign(stored,structuredClone(v));},async remove(keys){for(const key of Array.isArray(keys)?keys:[keys])delete stored[key];}}},permissions:{onAdded:events,onRemoved:events,async contains(){return false;}},commands:{onCommand:{addListener(fn){commandListener=fn;}}},sidePanel:{async open(options){panels.push(options);}},tabs:{async query(){return [{id:1},{id:2}]},async sendMessage(id,message){broadcasts.push({id,message});return {ok:true,data:null};}},contextMenus:{onClicked:events}};
-vm.runInNewContext(outputFiles[0].text,{chrome,URL,TextEncoder,crypto,AbortSignal,structuredClone,setTimeout,clearTimeout,console});
+vm.runInNewContext(outputFiles[0].text,{chrome,URL,TextEncoder,crypto,AbortSignal,structuredClone,setTimeout,clearTimeout,console,Response,fetch:(...args)=>globalThis.fetch(...args)});
 async function send(message,trusted=true){return new Promise(resolve=>listener(message,{id:'test-extension',url:trusted?'chrome-extension://test-extension/options.html':'https://example.com',...(trusted?{}:{tab:{id:1}})},resolve));}
 test('worker restricts local storage before accepting settings requests',async()=>{const r=await send({kind:'settings.get'});assert.equal(access,'TRUSTED_CONTEXTS');assert.equal(r.ok,true);assert.equal(r.data.provider,'openai');});
 test('content sender cannot read keys, save settings, clear data or obtain stats',async()=>{for(const kind of ['settings.get','stats.get','data.reset','cache.clear']){const r=await send({kind},false);assert.equal(r.ok,false,kind);}const r=await send({kind:'settings.public'},false);assert.equal(r.ok,true);assert.equal('providers' in r.data,false);});
@@ -61,4 +61,28 @@ test('automatic image messages require an enabled setting, image data, origin pe
  const denied=await content({kind:'image.read',url:'https://images.example/comic.png'});assert.equal(denied.ok,false);assert.match(denied.error,/授權/);
  assert.equal((await content({kind:'image.translate',data:'data:text/html;base64,aA=='})).ok,false);
  assert.equal((await send({kind:'image.translate',data:'data:image/png;base64,aA=='},false)).ok,false);
+});
+test('dictionary lookup keeps tutor prompt free of active role instructions while text translation composes active role',async()=>{
+ const oldFetch=globalThis.fetch;const oldPerm=chrome.permissions.contains;const oldI18n=chrome.i18n;
+ const systemPrompts=[];
+ try{
+  const s=(await send({kind:'settings.get'})).data;
+  s.activeRole='code-article';s.requestsPerMinute=120;s.providers.openai.apiKey='test-key';
+  await send({kind:'settings.save',settings:s});
+  chrome.permissions.contains=async()=>true;
+  chrome.i18n={detectLanguage:async()=>({isReliable:false,languages:[]})};
+  globalThis.fetch=async(_url,init)=>{
+   const body=JSON.parse(init.body);
+   systemPrompts.push(body.messages[0].content);
+   const isDict=body.messages[0].content.includes('You are a language tutor.');
+   const reply=isDict?JSON.stringify({pronunciation:'',sourceLanguage:'en',senses:[{partOfSpeech:'n.',meaning:'測試',example:'Run test.',translation:'執行測試。'}],contextualMeaning:'測試'}):'譯文';
+   return Response.json({choices:[{message:{content:JSON.stringify([reply])}}],usage:{prompt_tokens:1,completion_tokens:1}});
+  };
+  const dict=await send({kind:'dictionary.lookup',term:'test',context:'Run test.'});
+  assert.equal(dict.ok,true);
+  assert.equal(systemPrompts[0].includes('Code Article Translator'),false);
+  const tr=await send({kind:'translate',texts:['Run test.']});
+  assert.equal(tr.ok,true);
+  assert.equal(systemPrompts[1].includes('Code Article Translator'),true);
+ }finally{globalThis.fetch=oldFetch;chrome.permissions.contains=oldPerm;chrome.i18n=oldI18n;}
 });

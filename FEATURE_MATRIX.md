@@ -1,6 +1,6 @@
 # 功能矩陣
 
-更新日期：2026-11-13。
+更新日期：2026-12-03。
 
 「已實作」表示功能已納入建置並通過對應測試。API 自動化測試使用本機模擬回應（fixtures），不涵蓋第三方服務商即時可用性。
 
@@ -8,7 +8,8 @@
 | --- | --- | --- | --- |
 | 原文／雙語／僅譯文 | 已實作 | 文字還原、節點保留單測、Content DOM E2E | 僅譯文模式不進行逐詞連結對齊；雙語模式保留原文連結 |
 | 語言自動偵測 | 已實作 Chrome i18n 與 Provider auto | TypeScript、Build | 依賴瀏覽器與目標翻譯服務之語言判斷 |
-| 段落擷取 | 已實作 leaf block 策略 | 文字分段單測、Content DOM E2E | 排除程式碼、數學公式、隱藏與可編輯區域 |
+| 段落擷取 | 已實作 leaf block 策略，保留行內 `<code>`/`<kbd>`/`<samp>` 與正文連結 | 文字分段單測、Content DOM E2E | 排除區塊程式碼、檔案樹清單、數學公式、隱藏與可編輯區域；安全 DOM 渲染行內程式碼標記 |
+| 翻譯角色與程式碼註解 | 8 種預設角色 + 自訂角色 CRUD、Prompt 組合與快取隔離、網頁 `<pre>` 與 Markdown 註解翻譯 | `roles.test.mjs`、`backend.test.mjs`、`documents.test.mjs`、Content DOM E2E、MV3 E2E | 註解採詞法掃描避免改寫程式碼；查詞與圖片 OCR 不受角色 Prompt 影響 |
 | 反白翻譯 | 反白後按 Alt+Q，一律一般翻譯，不顯示按鈕 | Selection E2E、MV3 E2E | 可於 Chrome 快捷鍵管理頁修改 |
 | 懸停查詞／片語 | 按住 Ctrl 停留 700ms 顯示 28×28 圖標，點擊查單字／短片語；詞性、詞意、雙語例句、語境與朗讀 | MV3 E2E、Lookup E2E、結構驗證單測 | 預設關閉；需要 OpenAI／Gemini；AI 解釋，非出版詞典 |
 | 單字本與複習 | 本機收藏、去重、搜尋、來源、翻面、間隔複習、移除、JSON 匯出 | 持久化／並行儲存／排程單測、worker 存取邊界、MV3 E2E | 不同步到其他裝置；DeepL 不生成詞意與例句 |
@@ -28,7 +29,7 @@
 | API 用量 | requests／characters／cacheHits／errors／tokens | engine 持久化單測 | 本機估算統計，非服務商正式帳單 |
 | PDF 雙語 | 本機 PDF.js 抽字、分頁雙語預覽、可列印 HTML、公開 PDF 網址授權下載 | PDF.js 擷取單測、PDF E2E、遠端下載匯出 E2E | 需 Chrome 124+；上限 50 MB／500 頁；不保留原始圖像與排版，不支援 OCR 與密碼文件 |
 | EPUB | 未加密 EPUB 讀取、spine、雙語／僅譯文匯出 | ZIP CRC、DEFLATE、路徑與大小限制單測、HTML／EPUB E2E | 上限 100 MB；不支援 DRM 加密或混淆字型 |
-| TXT／Markdown／HTML | 已實作 | TXT／Markdown／URL 過濾單測、HTML E2E | 文字檔上限 10 MB；Markdown 保留程式碼圍欄 |
+| TXT／Markdown／HTML | 已實作，Markdown 可依角色翻譯程式碼註解 | TXT／Markdown／URL 過濾單測、HTML E2E | 文字檔上限 10 MB；Markdown 保留程式碼圍欄與程式碼本體 |
 | SRT／VTT | 保留時間軸，雙語／僅譯文匯出 | 字幕結構與注入防護單測 | 阻擋譯文注入偽造時間軸或標籤 |
 | YouTube 字幕 | 播放時獨立自動啟動，簽章字幕軌擷取、ASR 斷句合併、90 秒預讀、依時間顯示；可見字幕穩定化 fallback；播放器字幕外觀設定 | JSON3、同源 URL、預讀／快轉／取消、優先佇列單測、Subtitle UI E2E 與真實 YouTube 驗證 | 直接字幕軌不可用時需開啟 CC；暫停不再預讀；無語音辨識 |
 | 圖片／漫畫 | 可視 `<img>` 像素辨識與譯文區塊疊加、長圖分區、背景取色、文字量測排版、原圖切換、重試 | 影像格式與回應邊界單測、Media E2E、MV3 圖片自動注入 E2E | 預設關閉；需視覺模型及來源授權；無 CSS 背景／canvas／文字擦除重繪 |

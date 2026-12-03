@@ -1,5 +1,6 @@
 import {z} from 'zod';
-import {rpc} from '../core/messages';
+import { resolveRole } from '../core/roles';
+import { contentMessageSchema, rpc } from '../core/messages';
 import {publicSettingsSchema,type PublicSettings} from '../core/settings';
 import {element,textarea,select,languageOptions,setSelect,status,report} from './shared';
 import {translateText} from './text-translation';
@@ -25,5 +26,7 @@ button('swap').addEventListener('click',()=>{const old=select('source').value;if
 button('copy').addEventListener('click',()=>{void navigator.clipboard.writeText(result.value).then(()=>status('已複製譯文。')).catch(()=>status('無法自動複製，請選取譯文後複製。',true));});
 button('settings').addEventListener('click',()=>void chrome.runtime.openOptionsPage().catch(report));
 button('documents').addEventListener('click',()=>void chrome.tabs.create({url:chrome.runtime.getURL('documents.html')}).catch(report));
-void rpc({kind:'settings.public'}).then(value=>{settings=publicSettingsSchema.parse(value);setSelect('source',settings.source);setSelect('target',settings.target);element('provider').textContent=settings.provider;refresh();}).catch(report);
+function showService(value:PublicSettings):void{element('provider').textContent=`${value.provider} · ${resolveRole(value).name}`;}
+void rpc({kind:'settings.public'}).then(value=>{settings=publicSettingsSchema.parse(value);setSelect('source',settings.source);setSelect('target',settings.target);showService(settings);refresh();}).catch(report);
+chrome.runtime?.onMessage?.addListener((message,sender)=>{if(sender.id!==chrome.runtime.id)return;const parsed=contentMessageSchema.safeParse(message);if(parsed.success&&parsed.data.kind==='settings.updated'){settings=parsed.data.settings;showService(settings);refresh();}});
 window.addEventListener('pagehide',()=>{revision++;});refresh();

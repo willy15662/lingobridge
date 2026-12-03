@@ -29,3 +29,28 @@ test('long normal translation yields between batches to subtitles',async()=>{
  const engine=new TranslationEngine({load:async()=>({}),save:async()=>{}},()=>({translate:async i=>{order.push(i.texts[0]);if(i.texts[0]==='one'){enter();await new Promise(r=>unblock=r);}return {texts:i.texts,inputTokens:0,outputTokens:0};}}),async()=>{});
  const s={...defaults,batchSize:1};const page=engine.translate(['one','two'],s);await entered;const caption=engine.translate(['caption'],s,'en','zh-TW',true);unblock();await Promise.all([page,caption]);assert.deepEqual(order,['one','caption','two']);
 });
+test('active role composes prompt, isolates cache keys, and leaves useRole=false unaltered',async()=>{
+ const old=structuredClone(defaults);delete old.activeRole;delete old.customRoles;
+ const migrated=settingsSchema.parse(old);assert.equal(migrated.activeRole,'general');assert.deepEqual(migrated.customRoles,[]);
+ assert.equal('activeRole' in publicSettings(defaults),true);assert.equal('customRoles' in publicSettings(defaults),true);
+ assert.equal(settingsSchema.safeParse({...defaults,activeRole:'bad id!'}).success,false);
+
+ const custom={id:'custom-docs',name:'Docs',description:'',prompt:'Keep CLI flags intact.',translateCodeComments:true,preserveInlineCode:true,builtIn:false};
+ const s1={...defaults,activeRole:'general',customRoles:[custom]};
+ const s2={...defaults,activeRole:'code-article',customRoles:[custom]};
+ const s3={...defaults,activeRole:'custom-docs',customRoles:[custom]};
+ const k1=await cacheKey(s1,'en','zh-TW','hello');
+ const k2=await cacheKey(s2,'en','zh-TW','hello');
+ const k3=await cacheKey(s3,'en','zh-TW','hello');
+ assert.notEqual(k1,k2);assert.notEqual(k1,k3);assert.notEqual(k2,k3);
+
+ const prompts=[];
+ const engine=new TranslationEngine({load:async()=>({}),save:async()=>{}},()=>({translate:async i=>{prompts.push(i.config.prompt);return {texts:i.texts.map(t=>t+':'+prompts.length),inputTokens:0,outputTokens:0};}}),async()=>{});
+ const r1=await engine.translate(['Run `npm test`'],s1);
+ const r2=await engine.translate(['Run `npm test`'],s2);
+ assert.notEqual(r1[0],r2[0]);
+ assert.match(prompts[1],/Code Article Translator/);
+ assert.match(prompts[1],/`\.\.\.`/);
+ await engine.translate(['dict'],{...s2,providers:{...s2.providers,openai:{...s2.providers.openai,prompt:'DICTIONARY_ONLY'}}},'en','zh-TW',true,undefined,false);
+ assert.equal(prompts[2],'DICTIONARY_ONLY');
+});

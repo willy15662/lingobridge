@@ -9,6 +9,8 @@ Content Script 呼叫 `translate(texts)`，只收到字串陣列。Popup/Options
 ## 邊界與擁有者
 
 - `core/settings.ts`：Zod schema、預設值、網站規則，黑名單優先。
+- `core/roles.ts`：翻譯角色 Zod schema、8 個內建預設角色註冊表、角色解析與 Prompt 組合。
+- `core/code-comments.ts`：純函式程式碼註解詞法掃描與雙語／僅譯文回填，無 DOM 依賴。
 - `core/messages.ts`：經驗證的 discriminated union request、成功／失敗 reply。
 - `background/`：唯一的秘密與持久化擁有者；Provider HTTP、批次、重試、排程、快取與統計。storage.local 限 TRUSTED_CONTEXTS，Content Script 僅可讀 public settings。
 - `content/`：掃描可翻譯區塊、IntersectionObserver 排程、MutationObserver 更新、原文還原、選取／懸停與字幕。以 textContent 插入譯文；不向頁面傳遞 secrets。
@@ -94,3 +96,11 @@ worker 翻譯訊息可指定 subtitle 優先級。engine 保留單一 writer、�
 - `captions.info` 在 MAIN world 攔截播放器發出的 `/api/timedtext` 請求（含 `pot` 簽章），若啟動時尚未捕獲，會呼叫 `player.setOption('captions', 'reload', true)` 觸發播放器重取字幕軌，確保穩定載入完整 JSON3 時間軸。
 - `parseCaptionTimeline` 自動裁切重疊的滾動時間窗，並將未帶句尾標點的短碎片合併為完整句子。
 - `SubtitleControls` 解除 YouTube `.caption-window` 的固定 `height` 與 `overflow: hidden`，避免附加於下方的譯文被容器裁切隱藏。
+
+## 翻譯角色、行內程式碼與程式碼註解
+
+`core/roles.ts` 以封閉的 `TranslationRole` 註冊表定義 8 個內建角色與使用者自訂角色（上限 50 個，保存於 `settings.customRoles`）。`background/engine.ts` 於一般文字翻譯時將啟用角色 Prompt 與 Provider 基礎 Prompt 組合並納入 SHA-256 快取鍵；查詞（`dictionary.lookup`）與圖片 OCR 明確關閉角色組合，避免干擾結構化輸出格式。
+
+`content/dom.ts` 將行內 `code`、`kbd`、`samp` 與正文內的 `/blob/`、`/tree/` 連結移出全域排除清單，改於 `candidate()` 僅排除獨立檔案瀏覽連結。擷取時為行內程式碼加上反引號提示模型原樣保留，渲染時透過 `renderTranslationContent()` 以 `createTextNode` 與 `createElement('code')` 安全建構 DOM（不使用 `innerHTML`），維持既有 XSS 防護邊界。
+
+當啟用角色的 `translateCodeComments` 為 `true` 時，網頁端由 `PageTranslator` 同時追蹤語法高亮註解節點（`.pl-c`、`.hljs-comment`、`.token.comment`、`.cm-comment`）與含註解之純文字 `<pre>`；Markdown 文件端由 `documents/formats.ts` 共用 `core/code-comments.ts` 僅擷取並回填註解，確保程式碼語法、字串內 URL、色碼與前置處理指令不被改寫。

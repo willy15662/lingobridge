@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { imageResultSchema, type ImageResult } from '../core/images';
+import { composeRolePrompt, resolveRole } from '../core/roles';
 import type { Settings } from '../core/settings';
 import { createProvider, translateImage, TranslationError, type TranslationProvider } from './providers';
 export const statsSchema = z.object({ requests: z.number(), characters: z.number(), cacheHits: z.number(), errors: z.number(), inputTokens: z.number(), outputTokens: z.number() });
@@ -17,7 +18,11 @@ export interface EngineStore {
         time: number;
     }>, stats: Stats): Promise<void>;
 }
-export async function cacheKey(s: Settings, source: string, target: string, text: string): Promise<string> { const config = s.providers[s.provider]; const bytes = new TextEncoder().encode(JSON.stringify([s.provider, config.endpoint, config.model, config.prompt, source, target, text])); return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+function effectiveConfig(s: Settings, useRole = true): Settings['providers'][Settings['provider']] {
+    const config = s.providers[s.provider];
+    return useRole ? { ...config, prompt: composeRolePrompt(config.prompt, resolveRole(s)) } : config;
+}
+export async function cacheKey(s: Settings, source: string, target: string, text: string, useRole = true): Promise<string> { const config = effectiveConfig(s, useRole); const bytes = new TextEncoder().encode(JSON.stringify([s.provider, config.endpoint, config.model, config.prompt, source, target, text])); return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join(''); }
 export class TranslationEngine {
     private jobs:Array<{run:()=>Promise<void>;priority:boolean}>=[];
     private running=false;
@@ -78,10 +83,10 @@ export class TranslationEngine {
         }
         await this.store.save(this.cache, this.stats);
     }
-    async translate(texts: string[], s: Settings, source = s.source, target = s.target, priority=false, validate?: (text: string) => void): Promise<string[]> {
+    async translate(texts: string[], s: Settings, source = s.source, target = s.target, priority = false, validate?: (text: string) => void, useRole = true): Promise<string[]> {
         const result:string[]=[];
         for(let index=0;index<texts.length;index+=s.batchSize){
-            result.push(...await this.translateBatch(texts.slice(index,index+s.batchSize),s,source,target,priority,validate));
+            result.push(...await this.translateBatch(texts.slice(index,index+s.batchSize),s,source,target,priority,validate,useRole));
         }
         return result;
     }
@@ -89,7 +94,7 @@ export class TranslationEngine {
         return this.serial(async () => {
             await this.load();
             const configured = { ...settings, providers: { ...settings.providers, [settings.provider]: { ...settings.providers[settings.provider], prompt: 'image-ocr-v1' } } };
-            const key = await cacheKey(configured, settings.source, settings.target, data);
+            const key = await cacheKey(configured, settings.source, settings.target, data, false);
             const cached = this.cache[key];
             if (cached && Date.now() - cached.time < 30 * 86400000) {
                 let result: ImageResult | undefined;
@@ -115,10 +120,11 @@ export class TranslationEngine {
             finally { await this.persist(); }
         });
     }
-    private translateBatch(texts:string[],s:Settings,source:string,target:string,priority:boolean,validate?: (text: string) => void):Promise<string[]>{
+    private translateBatch(texts:string[],s:Settings,source:string,target:string,priority:boolean,validate?: (text: string) => void, useRole = true):Promise<string[]>{
         return this.serial(async () => {
             await this.load();
-            const keys = await Promise.all(texts.map(t => cacheKey(s, source, target, t)));
+            const config = effectiveConfig(s, useRole);
+            const keys = await Promise.all(texts.map(t => cacheKey(s, source, target, t, useRole)));
             const output: string[] = [];
             const missing = new Map<string, {
                 text: string;
@@ -157,7 +163,7 @@ export class TranslationEngine {
                         this.stats.requests++;
                         this.stats.characters += batch.reduce((sum, [, v]) => sum + v.text.length, 0);
                         try {
-                            result = await this.providerFactory(s.provider).translate({ texts: batch.map(([, v]) => v.text), source, target, config: s.providers[s.provider] });
+                            result = await this.providerFactory(s.provider).translate({ texts: batch.map(([, v]) => v.text), source, target, config });
                             break;
                         }
                         catch (error) {

@@ -1,10 +1,13 @@
 import {applyTranslationStyle,maskStyles} from '../core/styles';
+import { allRoles, createCustomRoleId, resolveRole, translationRoleSchema, type TranslationRole } from '../core/roles';
 import { z } from 'zod';
 import { rpc } from '../core/messages';
 import { defaults, settingsSchema, providerIdSchema, type Settings, type ProviderId } from '../core/settings';
 import { element, input, select, textarea, languageOptions, setSelect, status, report, endpointOrigin, exportedSettings, importedSettings, downloadJSON } from './shared';
 let settings: Settings = structuredClone(defaults);
+let roleState: Pick<Settings, 'activeRole' | 'customRoles'> = { activeRole: defaults.activeRole, customRoles: [] };
 let ready = false;
+let editingRoleId: string | null = null;
 const providerIds: ProviderId[] = ['openai', 'gemini', 'deepl'];
 languageOptions('source', true);
 languageOptions('target', false);
@@ -91,11 +94,153 @@ function showSettings(value: Settings): void {
     input('border').checked = value.style.border;
     textarea('allowSites').value = value.allowSites.join('\n');
     textarea('blockSites').value = value.blockSites.join('\n');
+    roleState = { activeRole: resolveRole(value).id, customRoles: structuredClone(value.customRoles) };
+    closeRoleEditor();
+    renderRoles();
     preview();
+}
+function closeRoleEditor(): void {
+    editingRoleId = null;
+    element('role-editor').hidden = true;
+}
+function openRoleEditor(mode: 'create' | 'edit' | 'duplicate', source?: TranslationRole): void {
+    editingRoleId = mode === 'edit' && source ? source.id : null;
+    element('role-editor-title').textContent = mode === 'edit' ? '編輯自訂角色' : mode === 'duplicate' ? '複製為自訂角色' : '新增自訂角色';
+    input('role-name').value = mode === 'duplicate' && source ? `${source.name.slice(0, 55)}（複本）` : source?.name ?? '';
+    input('role-description').value = source?.description ?? '';
+    textarea('role-prompt').value = source?.prompt ?? '';
+    input('role-code-comments').checked = source?.translateCodeComments ?? false;
+    input('role-inline-code').checked = source?.preserveInlineCode ?? true;
+    element('role-editor').hidden = false;
+    input('role-name').focus();
+}
+async function persistRoleChange(nextRoles: Pick<Settings, 'activeRole' | 'customRoles'>, message: string): Promise<void> {
+    if (!ready)
+        throw new Error('設定仍在載入，請稍候。');
+    const validated = settingsSchema.parse({ ...settings, ...nextRoles });
+    await rpc({ kind: 'settings.save', settings: validated });
+    settings = validated;
+    roleState = { activeRole: validated.activeRole, customRoles: structuredClone(validated.customRoles) };
+    renderRoles();
+    status(message);
+}
+function renderRoles(): void {
+    const list = element('role-list');
+    list.replaceChildren();
+    const active = resolveRole(roleState);
+    for (const role of allRoles(roleState.customRoles)) {
+        const isActive = role.id === active.id;
+        const card = document.createElement('article');
+        card.className = isActive ? 'role-card active' : 'role-card';
+
+        const head = document.createElement('div');
+        head.className = 'role-head';
+        const title = document.createElement('strong');
+        title.textContent = role.name;
+        const kind = document.createElement('span');
+        kind.className = 'role-kind';
+        kind.textContent = role.builtIn ? '內建' : '自訂';
+        head.append(title, kind);
+        if (isActive) {
+            const activeTag = document.createElement('span');
+            activeTag.className = 'role-active-tag';
+            activeTag.textContent = '目前使用';
+            head.append(activeTag);
+        }
+
+        const desc = document.createElement('p');
+        desc.className = 'role-desc muted';
+        desc.textContent = role.description || '自訂翻譯角色';
+
+        const badges = document.createElement('div');
+        badges.className = 'role-badges';
+        if (role.translateCodeComments) {
+            const badge = document.createElement('span');
+            badge.className = 'role-badge';
+            badge.textContent = '翻譯程式碼註解';
+            badges.append(badge);
+        }
+        if (role.preserveInlineCode) {
+            const badge = document.createElement('span');
+            badge.className = 'role-badge';
+            badge.textContent = '保留行內程式碼';
+            badges.append(badge);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'role-actions';
+
+        const selectBtn = document.createElement('button');
+        selectBtn.type = 'button';
+        selectBtn.className = isActive ? 'primary' : 'secondary';
+        selectBtn.textContent = isActive ? '使用中' : '選用';
+        selectBtn.disabled = isActive;
+        selectBtn.addEventListener('click', () => {
+            void persistRoleChange({ ...roleState, activeRole: role.id }, `已選用翻譯角色「${role.name}」。`).catch(report);
+        });
+        actions.append(selectBtn);
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'secondary';
+        copyBtn.textContent = '複製';
+        copyBtn.addEventListener('click', () => openRoleEditor('duplicate', role));
+        actions.append(copyBtn);
+
+        if (!role.builtIn) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'secondary';
+            editBtn.textContent = '編輯';
+            editBtn.addEventListener('click', () => openRoleEditor('edit', role));
+
+            const deleteBtn = document.createElement('button');
+            deleteBtn.type = 'button';
+            deleteBtn.className = 'danger';
+            deleteBtn.textContent = '刪除';
+            deleteBtn.addEventListener('click', () => {
+                const customRoles = roleState.customRoles.filter(item => item.id !== role.id);
+                const activeRole = roleState.activeRole === role.id ? 'general' : roleState.activeRole;
+                if (editingRoleId === role.id)
+                    closeRoleEditor();
+                void persistRoleChange({ customRoles, activeRole }, `已刪除自訂角色「${role.name}」。`).catch(report);
+            });
+            actions.append(editBtn, deleteBtn);
+        }
+
+        card.append(head, desc);
+        if (badges.childElementCount)
+            card.append(badges);
+        card.append(actions);
+        list.append(card);
+    }
+}
+async function saveRole(): Promise<void> {
+    if (!ready)
+        throw new Error('設定仍在載入，請稍候。');
+    if (!editingRoleId && roleState.customRoles.length >= 50)
+        throw new Error('自訂角色數量已達上限（50 個）。');
+    const id = editingRoleId ?? createCustomRoleId(input('role-name').value, allRoles(roleState.customRoles).map(role => role.id));
+    const parsed = translationRoleSchema.safeParse({
+        id,
+        name: input('role-name').value,
+        description: input('role-description').value,
+        prompt: textarea('role-prompt').value,
+        translateCodeComments: input('role-code-comments').checked,
+        preserveInlineCode: input('role-inline-code').checked,
+        builtIn: false,
+    });
+    if (!parsed.success)
+        throw new Error('角色名稱與 Prompt 指示不可空白，且不得超過長度上限。');
+    const customRoles = editingRoleId
+        ? roleState.customRoles.map(role => role.id === editingRoleId ? parsed.data : role)
+        : [...roleState.customRoles, parsed.data];
+    await persistRoleChange({ ...roleState, customRoles }, `已儲存自訂角色「${parsed.data.name}」。`);
+    closeRoleEditor();
 }
 function rules(id: string): string[] { return [...new Set(textarea(id).value.split(/\r?\n/).map(s => s.trim().toLowerCase()).filter(Boolean))]; }
 function readSettings(): Settings {
-    const draft: unknown = { ...settings, source: select('source').value, target: select('target').value, mode: select('mode').value, provider: select('provider').value, autoTranslate: input('autoTranslate').checked, hover: input('hover').checked, subtitles: input('subtitles').checked, images: input('images').checked, style: { theme: select('theme').value, color: input('color').value, background: input('background').value, fontSize: Number(input('fontSize').value), border: input('border').checked }, allowSites: rules('allowSites'), blockSites: rules('blockSites'), requestsPerMinute: Number(input('requestsPerMinute').value), batchSize: Number(input('batchSize').value), providers: Object.fromEntries(providerIds.map(id => [id, { apiKey: input(`${id}-key`).value.trim(), endpoint: input(`${id}-endpoint`).value.trim(), model: input(`${id}-model`).value.trim(), prompt: textarea(`${id}-prompt`).value }])) };
+    const draft: unknown = { ...settings, ...roleState, source: select('source').value, target: select('target').value, mode: select('mode').value, provider: select('provider').value, autoTranslate: input('autoTranslate').checked, hover: input('hover').checked, subtitles: input('subtitles').checked, images: input('images').checked, style: { theme: select('theme').value, color: input('color').value, background: input('background').value, fontSize: Number(input('fontSize').value), border: input('border').checked }, allowSites: rules('allowSites'), blockSites: rules('blockSites'), requestsPerMinute: Number(input('requestsPerMinute').value), batchSize: Number(input('batchSize').value), providers: Object.fromEntries(providerIds.map(id => [id, { apiKey: input(`${id}-key`).value.trim(), endpoint: input(`${id}-endpoint`).value.trim(), model: input(`${id}-model`).value.trim(), prompt: textarea(`${id}-prompt`).value }])) };
     const parsed = settingsSchema.safeParse(draft);
     if (!parsed.success)
         throw new Error(`設定格式錯誤：${parsed.error.issues.map(i => i.path.join('.')).join('、')}。請檢查欄位範圍。`);
@@ -190,6 +335,11 @@ element('shortcuts').addEventListener('click', () => void chrome.tabs.create({ u
 element('documents').addEventListener('click', () => void chrome.tabs.create({ url: chrome.runtime.getURL('documents.html') }).catch(report));
 void (async () => { settings = settingsSchema.parse(await rpc({ kind: 'settings.get' })); showSettings(settings); ready = true; await refreshStats(); })().catch(report);
 
+element('add-role').addEventListener('click', () => openRoleEditor('create'));
+element('cancel-role').addEventListener('click', closeRoleEditor);
+element('save-role').addEventListener('click', () => void saveRole().catch(report));
+for (const id of ['role-name', 'role-description'])
+    input(id).addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void saveRole().catch(report); } });
 element('grant-media').addEventListener('click', () => {
     void chrome.permissions.request({ origins: ['https://*/*', 'http://*/*'] }).then(granted => {
         if (!granted) throw new Error('尚未授權媒體自動翻譯。');

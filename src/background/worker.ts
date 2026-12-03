@@ -72,7 +72,7 @@ async function dispatch(request: Request, sender: chrome.runtime.MessageSender):
                 throw new TranslationError('請先到設定授權 API 網址。');
             const configured = { ...s, providers: { ...s.providers, [s.provider]: { ...config, prompt: dictionaryPrompt(s.target) } } };
             try {
-                const results = await engine.translate([JSON.stringify({ term: request.term, context: request.context })], configured, s.source, s.target, true, text => { parseDictionary(text); });
+                const results = await engine.translate([JSON.stringify({ term: request.term, context: request.context })], configured, s.source, s.target, true, text => { parseDictionary(text); }, false);
                 return parseDictionary(results[0] ?? '');
             } catch (error) {
                 if (error instanceof TranslationError) throw error;

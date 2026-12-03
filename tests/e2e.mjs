@@ -141,8 +141,42 @@ try{
  assert.equal(await imagePage.locator('[data-local-translate="result"]').count(),0,'image auto-translation leaves page text alone');
  await imagePage.locator('[data-local-translate="image"]').getByRole('button',{name:'顯示原圖',exact:true}).click();
  assert.equal(await imagePage.locator('[data-local-translate="image"] .region').count(),0);
- await mkdir('evidence/screenshots',{recursive:true});await options.screenshot({path:'evidence/screenshots/options.png',fullPage:true});
- await writeFile('evidence/e2e-result.json',JSON.stringify({status:'passed',liveProvider:false,sidebarPage:true,nativeSidepanelGesture:false,pdfDownloadTranslateExport:true,hoverLookup:true,phraseLookup:true,vocabularyPersistenceAndReview:true,automaticImageTranslation:true},null,2));
- console.log('PASS actual MV3 worker + provider fixture + content bilingual/dynamic/restore + settings UI + PDF download/translation/export + hover/phrase dictionary + saved vocabulary/review + automatically injected image OCR');
+ // Role management in options, popup, sidepanel, and documents.
+ assert.equal(await options.locator('#role-list .role-card').count(),8);
+ await options.locator('#add-role').click();
+ await options.locator('#role-name').fill('Rust 文件');
+ await options.locator('#role-description').fill('Crates & docs');
+ await options.locator('#role-prompt').fill('Keep Rust lifetimes verbatim.');
+ await options.locator('#role-code-comments').check();
+ await options.locator('#save-role').click();
+ await options.waitForFunction(()=>document.querySelector('#status')?.textContent?.includes('已儲存自訂角色'));
+ assert.equal(await options.locator('#role-list .role-card').count(),9);
+ await options.locator('#role-list .role-card').nth(8).getByRole('button',{name:'選用',exact:true}).click();
+ await options.waitForFunction(()=>document.querySelector('#status')?.textContent?.includes('已選用翻譯角色'));
+ await options.reload();
+ await options.waitForFunction(()=>document.querySelectorAll('#role-list .role-card').length===9);
+ assert.equal(await options.locator('#role-list .role-card.active strong').textContent(),'Rust 文件');
+ await options.locator('#role-list .role-card').nth(8).getByRole('button',{name:'編輯',exact:true}).click();
+ await options.locator('#role-name').fill('Rust 文件 v2');
+ await options.locator('#save-role').click();
+ await options.waitForFunction(()=>document.querySelector('#status')?.textContent?.includes('Rust 文件 v2'));
+ await options.locator('#role-list .role-card').nth(1).getByRole('button',{name:'複製',exact:true}).click();
+ assert.match(await options.locator('#role-name').inputValue(),/（複本）$/);
+ await options.locator('#cancel-role').click();
+ const popup=await context.newPage();await popup.goto(`chrome-extension://${id}/popup.html`);
+ await popup.waitForFunction(()=>document.querySelectorAll('#role option').length===9);
+ await popup.locator('#role').selectOption('code-article');
+ await popup.waitForFunction(()=>document.querySelector('#status')?.textContent?.includes('程式碼文章'));
+ await panel.reload();
+ await panel.waitForFunction(()=>document.querySelector('#provider')?.textContent?.includes('程式碼文章'));
+ await documents.reload();
+ await documents.waitForFunction(()=>document.querySelector('#service')?.textContent?.includes('程式碼文章'));
+ await options.reload();
+ await options.waitForFunction(()=>document.querySelectorAll('#role-list .role-card').length===9);
+ await options.locator('#role-list .role-card').nth(8).getByRole('button',{name:'刪除',exact:true}).click();
+ await options.waitForFunction(()=>document.querySelectorAll('#role-list .role-card').length===8);
+ await mkdir('evidence/screenshots',{recursive:true});await options.screenshot({path:'evidence/screenshots/options.png',fullPage:true});await popup.screenshot({path:'evidence/screenshots/popup.png',fullPage:true});
+ await writeFile('evidence/e2e-result.json',JSON.stringify({status:'passed',liveProvider:false,sidebarPage:true,nativeSidepanelGesture:false,pdfDownloadTranslateExport:true,hoverLookup:true,phraseLookup:true,vocabularyPersistenceAndReview:true,automaticImageTranslation:true,rolesUiAndSync:true},null,2));
+ console.log('PASS actual MV3 worker + provider fixture + content bilingual/dynamic/restore + settings UI + roles CRUD/popup/sidepanel + PDF download/translation/export + hover/phrase dictionary + saved vocabulary/review + automatically injected image OCR');
 }catch(error){await mkdir('evidence',{recursive:true});await writeFile('evidence/e2e-result.json',JSON.stringify({status:'failed-or-blocked',message:error instanceof Error?error.message:String(error),liveProvider:false},null,2));throw error;}
 finally{await context?.close();if(server?.listening)await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});await rm(profile,{recursive:true,force:true});await rm(copy,{recursive:true,force:true});}

@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const temp=await mkdtemp(join(tmpdir(),'local-translate-content-'));
 await build({entryPoints:['src/content/dom.ts'],outfile:join(temp,'dom.mjs'),bundle:true,format:'esm',platform:'node'});
-const {splitText,restoreText,replaceText,changed,isExcluded,isAd}=await import(pathToFileURL(join(temp,'dom.mjs')).href);
+const {splitText,restoreText,replaceText,changed,isExcluded,isAd,normalizedText}=await import(pathToFileURL(join(temp,'dom.mjs')).href);
 await build({entryPoints:['src/content/controller.ts'],outfile:join(temp,'controller.mjs'),bundle:true,format:'esm',platform:'node'});
 const {PageTranslator}=await import(pathToFileURL(join(temp,'controller.mjs')).href);
 await build({entryPoints:['src/content/interaction.ts'],outfile:join(temp,'interaction.mjs'),bundle:true,format:'esm',platform:'node'});
@@ -51,4 +51,37 @@ test('ad containers and video ad players are excluded from text, image and subti
  assert.equal(isAd(element),true);
  assert.match(matched,/adsbygoogle/);
  assert.match(matched,/ad-showing/);
+});
+test('normalizedText preserves inline code backticks without stray spaces before punctuation',()=>{
+ const nodes=[
+  {node:{data:'In Claude Code, run ',isConnected:true},original:'In Claude Code, run ',written:null,inlineCode:false},
+  {node:{data:'/plugin add',isConnected:true},original:'/plugin add',written:null,inlineCode:true},
+  {node:{data:', then ',isConnected:true},original:', then ',written:null,inlineCode:false},
+  {node:{data:'`already`',isConnected:true},original:'`already`',written:null,inlineCode:true},
+  {node:{data:'. The ',isConnected:true},original:'. The ',written:null,inlineCode:false},
+  {node:{data:'Claude Code adapter',isConnected:true},original:'Claude Code adapter',written:null,inlineCode:false},
+  {node:{data:' covers it.',isConnected:true},original:' covers it.',written:null,inlineCode:false},
+ ];
+ assert.equal(
+  normalizedText(nodes,true),
+  'In Claude Code, run `/plugin add`, then `already`. The Claude Code adapter covers it.',
+ );
+ assert.equal(
+  normalizedText(nodes,false),
+  'In Claude Code, run /plugin add, then `already`. The Claude Code adapter covers it.',
+ );
+});
+test('replaceText avoids writing full sentence translation inside a leading inline code node',()=>{
+ const codeNode={data:'/plugin add',isConnected:true};
+ const proseNode={data:' installs the plugin.',isConnected:true};
+ const nodes=[
+  {node:codeNode,original:codeNode.data,written:null,inlineCode:true},
+  {node:proseNode,original:proseNode.data,written:null,inlineCode:false},
+ ];
+ replaceText(nodes,'`/plugin add` 會安裝外掛。');
+ assert.equal(codeNode.data,'');
+ assert.equal(proseNode.data,'`/plugin add` 會安裝外掛。');
+ restoreText(nodes);
+ assert.equal(codeNode.data,'/plugin add');
+ assert.equal(proseNode.data,' installs the plugin.');
 });

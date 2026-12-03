@@ -1,4 +1,5 @@
 import {isPdfTab,workspaceForTab} from '../core/pdf-entry';
+import { allRoles, resolveRole } from '../core/roles';
 import { rpc, unwrapReply } from '../core/messages';
 import { defaults, modeSchema, providerIdSchema, settingsSchema, type Settings, type Mode, sitePolicy } from '../core/settings';
 import { element, input, select, languageOptions, setSelect, status, report, endpointOrigin, updateSiteRule } from './shared';
@@ -26,7 +27,14 @@ function currentUrl(): URL {
         throw new Error('此頁面不允許擴充套件翻譯。請開啟一般網頁。');
     return url;
 }
-function readSettings(): Settings { return settingsSchema.parse({ ...settings, source: select('source').value, target: select('target').value, provider: providerIdSchema.parse(select('provider').value), hover: input('hover').checked, subtitles: input('subtitles').checked, images: input('images').checked, mode: selectedMode }); }
+function populateRoles(): void {
+    const target = select('role');
+    target.replaceChildren();
+    for (const role of allRoles(settings.customRoles))
+        target.add(new Option(role.builtIn ? role.name : `${role.name}（自訂）`, role.id));
+    setSelect('role', resolveRole(settings).id);
+}
+function readSettings(): Settings { return settingsSchema.parse({ ...settings, source: select('source').value, target: select('target').value, provider: providerIdSchema.parse(select('provider').value), activeRole: select('role').value || settings.activeRole, hover: input('hover').checked, subtitles: input('subtitles').checked, images: input('images').checked, mode: selectedMode }); }
 async function applyMode(): Promise<void> {
     if (!ready || busy)
         return;
@@ -114,6 +122,7 @@ void (async () => {
     setSelect('source', settings.source);
     setSelect('target', settings.target);
     setSelect('provider', settings.provider);
+    populateRoles();
     setMode(settings.mode);
     input('hover').checked = settings.hover;
     input('subtitles').checked = settings.subtitles;
@@ -143,6 +152,16 @@ element('sidepanel').addEventListener('click',()=>{
 });
 
 element('vocabulary').addEventListener('click', () => void rpc({ kind: 'vocabulary.open' }).catch(report));
+select('role').addEventListener('change', () => {
+    if (!ready || busy)
+        return;
+    void (async () => {
+        const next = readSettings();
+        await rpc({ kind: 'settings.save', settings: next });
+        settings = next;
+        status(`已切換翻譯角色：${resolveRole(next).name}`);
+    })().catch(report);
+});
 input('hover').addEventListener('change', () => {
     void (async () => {
         if (!ready || busy || activeTab?.id === undefined) throw new Error('請等設定載入後再試。');

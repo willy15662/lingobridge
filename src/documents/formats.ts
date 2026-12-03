@@ -1,3 +1,4 @@
+import { applyTranslatedComments, extractCodeComments, type CodeComment } from '../core/code-comments';
 import { readZip, writeZip, type ZipEntry } from './zip';
 export type OutputMode = 'bilingual' | 'translated';
 export interface Segment {
@@ -38,36 +39,28 @@ function rendered(segment: Segment, mode: OutputMode, separator = '\n'): string 
         return segment.source;
     return mode === 'bilingual' ? segment.source + separator + segment.translation : segment.translation;
 }
-export function textDocument(text: string, title: string, markdown = false): TranslationDocument {
-    const segments: Segment[] = [];
-    const sections: ({
-        kind: 'raw';
-        text: string;
-    } | {
-        kind: 'segment';
-        segment: Segment;
-    })[] = [];
-    let fenced = false;
-    let fence = '';
+type TextSection = {
+    kind: 'raw';
+    text: string;
+} | {
+    kind: 'segment';
+    segment: Segment;
+} | {
+    kind: 'code';
+    openFence: string;
+    code: string;
+    comments: CodeComment[];
+    segments: Segment[];
+    closeFence: string;
+};
+
+function pushProseSections(text: string, segments: Segment[], sections: TextSection[]): void {
     for (const block of text.split(/(\r?\n\s*\r?\n)/)) {
+        if (!block)
+            continue;
         if (!block.trim()) {
             sections.push({ kind: 'raw', text: block });
             continue;
-        }
-        if (markdown) {
-            const lines = block.split('\n');
-            const hasFence = lines.some(line => /^\s*(```|~~~)/.test(line));
-            if (fenced || hasFence) {
-                for (const line of lines) {
-                    const marker = /^\s*(```|~~~)/.exec(line)?.[1];
-                    if (marker && (!fenced || marker === fence)) {
-                        fenced = !fenced;
-                        fence = marker;
-                    }
-                }
-                sections.push({ kind: 'raw', text: block });
-                continue;
-            }
         }
         for (const source of splitLongText(block)) {
             const segment: Segment = { source, translation: null };
@@ -75,7 +68,120 @@ export function textDocument(text: string, title: string, markdown = false): Tra
             sections.push({ kind: 'segment', segment });
         }
     }
-    return { title, kind: markdown ? 'markdown' : 'text', segments, extension: markdown ? 'md' : 'txt', export: mode => new Blob([sections.map(section => section.kind === 'raw' ? section.text : rendered(section.segment, mode, '\n\n')).join('')], { type: 'text/plain;charset=utf-8' }) };
+}
+
+function splitMarkdownFences(text: string, segments: Segment[], sections: TextSection[], translateCodeComments: boolean): void {
+    const lines = text.match(/[^\n]*(?:\n|$)/g) ?? [];
+    let proseBuffer = '';
+    let i = 0;
+
+    while (i < lines.length) {
+        const line = lines[i] ?? '';
+        if (!line) {
+            i++;
+            continue;
+        }
+        const openMatch = /^[ \t]*(`{3,}|~{3,})/.exec(line);
+        if (!openMatch) {
+            proseBuffer += line;
+            i++;
+            continue;
+        }
+        if (proseBuffer) {
+            if (!/\r?\n[ \t]*\r?\n$/.test(proseBuffer)) {
+                const trailing = /\r?\n$/.exec(proseBuffer)?.[0];
+                if (trailing) {
+                    pushProseSections(proseBuffer.slice(0, -trailing.length), segments, sections);
+                    sections.push({ kind: 'raw', text: trailing });
+                } else {
+                    pushProseSections(proseBuffer, segments, sections);
+                }
+            } else {
+                pushProseSections(proseBuffer, segments, sections);
+            }
+            proseBuffer = '';
+        }
+        const fenceMarker = openMatch[1] ?? '```';
+        const fenceChar = fenceMarker[0] ?? '`';
+        const fenceLen = fenceMarker.length;
+        const openFence = line;
+        let codeBuffer = '';
+        let closeFence = '';
+        let afterFenceRaw = '';
+        i++;
+        while (i < lines.length) {
+            const innerLine = lines[i] ?? '';
+            if (!innerLine) {
+                i++;
+                continue;
+            }
+            const closeMatch = /^[ \t]*(`{3,}|~{3,})[ \t]*\r?\n?$/.exec(innerLine);
+            const closeMarker = closeMatch?.[1];
+            if (closeMarker && closeMarker[0] === fenceChar && closeMarker.length >= fenceLen) {
+                const bodyWithoutTrailingNewline = codeBuffer.replace(/\r?\n$/, '');
+                const leadingNewline = codeBuffer.slice(bodyWithoutTrailingNewline.length);
+                codeBuffer = bodyWithoutTrailingNewline;
+                closeFence = leadingNewline + innerLine.replace(/\r?\n$/, '');
+                const trailingNewline = innerLine.slice(innerLine.replace(/\r?\n$/, '').length);
+                const nextLine = lines[i + 1] ?? '';
+                if (trailingNewline) {
+                    if (/^[ \t]*\r?\n/.test(nextLine))
+                        proseBuffer += trailingNewline;
+                    else
+                        afterFenceRaw = trailingNewline;
+                }
+                i++;
+                break;
+            }
+            codeBuffer += innerLine;
+            i++;
+        }
+
+        const comments = translateCodeComments ? extractCodeComments(codeBuffer) : [];
+        if (comments.length) {
+            const codeSegments: Segment[] = comments.map(comment => ({ source: comment.body, translation: null }));
+            segments.push(...codeSegments);
+            sections.push({ kind: 'code', openFence, code: codeBuffer, comments, segments: codeSegments, closeFence });
+        } else {
+            sections.push({ kind: 'raw', text: openFence + codeBuffer + closeFence });
+        }
+        if (afterFenceRaw)
+            sections.push({ kind: 'raw', text: afterFenceRaw });
+    }
+
+    if (proseBuffer)
+        pushProseSections(proseBuffer, segments, sections);
+}
+
+export function textDocument(text: string, title: string, markdown = false, options?: { translateCodeComments?: boolean }): TranslationDocument {
+    const segments: Segment[] = [];
+    const sections: TextSection[] = [];
+    if (markdown)
+        splitMarkdownFences(text, segments, sections, options?.translateCodeComments ?? false);
+    else
+        pushProseSections(text, segments, sections);
+
+    return {
+        title,
+        kind: markdown ? 'markdown' : 'text',
+        segments,
+        extension: markdown ? 'md' : 'txt',
+        export: mode => new Blob([sections.map(section => {
+            if (section.kind === 'raw')
+                return section.text;
+            if (section.kind === 'segment')
+                return rendered(section.segment, mode, '\n\n');
+            if (section.segments.every(segment => segment.translation === null))
+                return section.openFence + section.code + section.closeFence;
+            const translatedCode = applyTranslatedComments(
+                section.code,
+                section.comments,
+                section.segments.map(segment => segment.translation ?? ''),
+                mode,
+            );
+            return section.openFence + translatedCode + section.closeFence;
+        }).join('')], { type: 'text/plain;charset=utf-8' }),
+    };
 }
 export function subtitleDocument(text: string, title: string, format: 'srt' | 'vtt'): TranslationDocument {
     const separator = text.includes('\r\n') ? '\r\n' : '\n';
@@ -300,7 +406,7 @@ export async function epubDocument(buffer: ArrayBuffer, title: string): Promise<
             return new Blob([writeZip(output)], { type: 'application/epub+zip' });
         } };
 }
-export async function loadDocument(file: File): Promise<TranslationDocument> {
+export async function loadDocument(file: File, options?: { translateCodeComments?: boolean }): Promise<TranslationDocument> {
     if (file.size > 100 * 1024 * 1024)
         throw new Error('檔案不能超過 100 MB。');
     const ext = file.name.toLowerCase().split('.').pop();
@@ -318,7 +424,7 @@ export async function loadDocument(file: File): Promise<TranslationDocument> {
     if (ext === 'html' || ext === 'htm')
         return htmlDocument(text, file.name);
     if (ext === 'md' || ext === 'markdown')
-        return textDocument(text, file.name, true);
+        return textDocument(text, file.name, true, options);
     if (ext === 'txt')
         return textDocument(text, file.name);
     throw new Error('支援文字型 PDF、TXT、Markdown、HTML、SRT、VTT 與未加密 EPUB。');
