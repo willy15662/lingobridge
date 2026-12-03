@@ -18,6 +18,13 @@ export interface EngineStore {
         time: number;
     }>, stats: Stats): Promise<void>;
 }
+const NON_LATIN_TARGET = /^(?:zh|ja|ko|ar|he|ru|uk|th|hi|el|bg|fa|bn)\b/i;
+function isSuspiciousUntranslated(source: string, translated: string, target: string): boolean {
+    if (!NON_LATIN_TARGET.test(target) || translated.trim() !== source.trim())
+        return false;
+    const withoutCode = source.replace(/`[^`\n]+`/g, ' ');
+    return /[a-zA-Z]{2,}\s+[a-zA-Z]{2,}/.test(withoutCode);
+}
 function effectiveConfig(s: Settings, useRole = true): Settings['providers'][Settings['provider']] {
     const config = s.providers[s.provider];
     return useRole ? { ...config, prompt: composeRolePrompt(config.prompt, resolveRole(s)) } : config;
@@ -136,12 +143,17 @@ export class TranslationEngine {
                     continue;
                 const cached = this.cache[key];
                 if (cached && Date.now() - cached.time < 30 * 86400000) {
-                    try { validate?.(cached.value); }
-                    catch { delete this.cache[key]; missing.set(key, { text, indexes: [n] }); continue; }
-                    output[n] = cached.value;
-                    this.stats.cacheHits++;
+                    if (isSuspiciousUntranslated(text, cached.value, target)) {
+                        delete this.cache[key];
+                    } else {
+                        try { validate?.(cached.value); }
+                        catch { delete this.cache[key]; missing.set(key, { text, indexes: [n] }); continue; }
+                        output[n] = cached.value;
+                        this.stats.cacheHits++;
+                        continue;
+                    }
                 }
-                else if (!text.trim()) {
+                if (!text.trim()) {
                     output[n] = text;
                 }
                 else {
@@ -183,7 +195,8 @@ export class TranslationEngine {
                         const translated = result.texts[index];
                         if (translated === undefined)
                             return;
-                        this.cache[key] = { value: translated, time: Date.now() };
+                        if (!isSuspiciousUntranslated(value.text, translated, target))
+                            this.cache[key] = { value: translated, time: Date.now() };
                         for (const n of value.indexes)
                             output[n] = translated;
                     });

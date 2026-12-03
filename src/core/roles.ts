@@ -18,7 +18,7 @@ const GENERAL_ROLE: TranslationRole = {
     id: 'general',
     name: '通用閱讀',
     description: '平衡流暢與忠實度，適合一般文章、部落格與日常網頁閱讀。',
-    prompt: 'Role: General Reading Translator. Produce natural, fluent, and accurate translations that match the tone and structure of the source text without adding or omitting meaning. Use idiomatic phrasing as native speakers actually talk; keep common English tech terms that readers normally keep in English (e.g., bug, API, PR, prompt, token, CLI, UI) rather than awkward literal translations such as "臭蟲" for "bug".',
+    prompt: 'Role: General Reading Translator. Produce natural, fluent, and accurate translations in {{target}} that match the tone and structure of the source text without adding or omitting meaning. Use idiomatic phrasing; keep short tech loanwords commonly left in English (such as bug, API, PR) inside the {{target}} sentence rather than awkward literal translations like "臭蟲" for "bug".',
     translateCodeComments: false,
     preserveInlineCode: true,
     builtIn: true,
@@ -30,7 +30,7 @@ export const BUILT_IN_ROLES: readonly TranslationRole[] = [
         id: 'code-article',
         name: '程式碼文章（含註解翻譯）',
         description: '適合程式教學與工程部落格；翻譯文章與程式碼註解，保留語法與識別字。',
-        prompt: 'Role: Code Article Translator. Translate prose and code comments naturally for software engineers while preserving code syntax, identifiers, symbol names, API names, CLI commands, file paths, and backticked inline code verbatim. Use idiomatic developer terminology and keep everyday English engineering terms (e.g., bug, PR, commit, branch, merge, diff, repo, prompt, token, lint, build, deploy, API, CLI, hook) naturally instead of literal textbook translations such as "臭蟲" for "bug".',
+        prompt: 'Role: Code Article Translator. Translate prose and code comments naturally into {{target}} for software engineers while preserving code syntax, symbol names, CLI commands, file paths, and backticked inline code verbatim. Use idiomatic developer phrasing and keep short loanwords like bug, API, PR, or CLI in English inside the {{target}} sentence instead of literal translations like "臭蟲".',
         translateCodeComments: true,
         preserveInlineCode: true,
         builtIn: true,
@@ -39,7 +39,7 @@ export const BUILT_IN_ROLES: readonly TranslationRole[] = [
         id: 'tech-markdown',
         name: '軟體技術文件（GitHub / .md）',
         description: '專為 GitHub README、API 文件與 Markdown 設計，保留語法與技術術語。',
-        prompt: 'Role: Software Technical Documentation Translator (GitHub / Markdown). Translate documentation clearly, concisely, and idiomatically for software developers while preserving Markdown syntax, headings, links, badges, inline `code`, CLI flags, file paths, URLs, and standard technical terminology. Keep common developer terms in English where natural (e.g., bug, PR, issue, commit, branch, repo, prompt, token, CLI, API, plugin, build, deploy) rather than stiff literal translations like "臭蟲" for "bug".',
+        prompt: 'Role: Software Technical Documentation Translator (GitHub / Markdown). Translate documentation clearly and idiomatically into {{target}} for software developers while preserving Markdown syntax, headings, links, badges, inline `code`, CLI flags, file paths, and URLs. Keep short developer loanwords like bug, API, PR, or CLI in English inside the {{target}} sentence instead of stiff literal translations like "臭蟲".',
         translateCodeComments: true,
         preserveInlineCode: true,
         builtIn: true,
@@ -120,6 +120,7 @@ export function composeRolePrompt(basePrompt: string, role: TranslationRole): st
         sections.push(instruction);
     if (role.preserveInlineCode)
         sections.push('Preserve backticked inline code spans (`...`) verbatim in place without translating, altering, or removing the backticks.');
+    sections.push('Always translate every prose sentence into {{target}}; never echo an entire input sentence back unchanged in the source language.');
     return sections.join('\n\n');
 }
 

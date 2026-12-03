@@ -4,11 +4,11 @@
 
 ## 單元與邊界測試（`npm run check`）
 
-`npm run check` 完成 TypeScript strict 檢查、七個入口的 esbuild 打包、118 項單元／邊界測試、Manifest V3 與產物資源檢查。
+`npm run check` 完成 TypeScript strict 檢查、七個入口的 esbuild 打包、119 項單元／邊界測試、Manifest V3 與產物資源檢查。
 
 | 測試檔 | 通過數 | 實際驗證內容 |
 | --- | ---: | --- |
-| backend.test.mjs | 15 | schema、網站規則、端點驗證、三 Provider fixture、回應格式、快取／重啟 engine、角色 Prompt 組合與快取隔離、重試與限速、優先佇列 |
+| backend.test.mjs | 16 | schema、網站規則、端點驗證、三 Provider fixture、回應格式、快取／重啟 engine、未翻譯英文不進快取防呆、角色 Prompt 組合與快取隔離、重試與限速、優先佇列 |
 | content.test.mjs | 10 | Unicode 分段、行內程式碼反引號保留、原文字節點還原、框架改寫保護、已移除節點、大批次上限、停止後不再發出批次、RTL、廣告容器排除 |
 | documents-pdf.test.mjs | 4 | 匹配版本與授權、文字行分組、安全匯出、實際 PDF.js adapter 擷取有效雙頁 PDF 與錯誤型別 |
 | documents.test.mjs | 12 | ZIP、CRC、DEFLATE、拒絕不合法壓縮檔、字幕、TXT／Markdown（含程式碼註解翻譯與還原）、URL 過濾、批次上限 |
@@ -122,3 +122,8 @@ TypeScript、Build 與 95 項測試通過。新增 tests/subtitle-ui.e2e.mjs 驗
 - `node tests/lookup.e2e.mjs` 在無頭 Chromium 通過：新增驗證 GitHub 風格 `.notranslate` `<pre><code>` 灰色程式碼框內按住 `Ctrl` 懸停顯示查詞圖標。
 - `node tests/content.e2e.mjs` 在無頭 Chromium 通過。
 - `python3 scripts/package.py` 重新打包 `local-bilingual-reading.zip`（版本 `0.4.2`，不含 `.map` 檔，通過 ZIP CRC 與 `manifest.json` 檢查）。
+
+## 0.4.3 角色 Prompt 收緊與未翻譯快取防呆
+
+- `npm run check` 通過：TypeScript strict、`esbuild` 打包、119 項單元與邊界測試（含 `backend.test.mjs` 新增未翻譯拉丁句子不進快取防呆測試）、Manifest V3 與 215 個建置產物雜湊驗證。
+- `python3 scripts/package.py` 重新打包 `local-bilingual-reading.zip`（版本 `0.4.3`，不含 `.map` 檔，通過 ZIP CRC 與 `manifest.json` 檢查）。

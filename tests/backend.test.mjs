@@ -54,3 +54,15 @@ test('active role composes prompt, isolates cache keys, and leaves useRole=false
  await engine.translate(['dict'],{...s2,providers:{...s2.providers,openai:{...s2.providers.openai,prompt:'DICTIONARY_ONLY'}}},'en','zh-TW',true,undefined,false);
  assert.equal(prompts[2],'DICTIONARY_ONLY');
 });
+test('untranslated Latin sentence echoed for non-Latin target is not cached',async()=>{
+ let calls=0;
+ let saved={};
+ const store={load:async()=>saved,save:async(cache,stats)=>{saved=structuredClone({cache,stats});}};
+ const engine=new TranslationEngine(store,()=>({translate:async i=>{calls++;return {texts:calls===1?i.texts:['已翻譯的句子'],inputTokens:1,outputTokens:1};}}),async()=>{});
+ const sentence='Build the change and clean the diff.';
+ assert.deepEqual(await engine.translate([sentence],defaults,'en','zh-TW'),[sentence]);
+ assert.deepEqual(await engine.translate([sentence],defaults,'en','zh-TW'),['已翻譯的句子']);
+ assert.equal(calls,2);
+ assert.deepEqual(await engine.translate([sentence],defaults,'en','zh-TW'),['已翻譯的句子']);
+ assert.equal(calls,2);
+});
